@@ -296,11 +296,11 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
 
       // The product's own link goes to its repository. There is no site
       // run by the project to send anyone to.
-      await expect(
-  footer.getByRole("link", { name: "Powered by LawUp eSign" }),
-).toHaveAttribute("href", "https://lawup.in");
+            await expect(
+        footer.getByRole("link", { name: "Powered by LawUp eSign" }),
+      ).toHaveAttribute("href", "https://lawup.in");
+    }
 
-    // A signer with a question is sent to the organization's own address.
     await page.goto("/signer-privacy");
     await expect(
       page.getByRole("link", { exact: true, name: supportEmail }),
