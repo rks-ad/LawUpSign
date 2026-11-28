@@ -214,6 +214,10 @@ test("the certificate prints names, titles and browser strings as they are", asy
   );
   const text = (await extractText(pdfBytes)).replace(/\s+/g, " ");
 
+  assert.ok(text.includes("LawUp eSign Certificate of Completion"));
+  assert.ok(text.includes("Completed at: 2027-01-15 13:30:00 IST"));
+  assert.ok(text.includes("Signed at 2027-01-15 13:28:20 IST"));
+  assert.ok(text.includes("2027-01-15 13:28:20 IST | signed |"));
   assert.ok(text.includes("Łódź"));
   assert.ok(text.includes("業務委託契約書"));
   assert.ok(text.includes(SIGNER_NAME));
@@ -224,9 +228,10 @@ test("the certificate prints names, titles and browser strings as they are", asy
     `certificate is ${String(pdfBytes.byteLength)} bytes`,
   );
 
-  const reloaded = await PDFDocument.load(pdfBytes);
+  const reloaded = await PDFDocument.load(pdfBytes, { updateMetadata: false });
 
   assert.ok(reloaded.getTitle()?.includes("業務委託契約書"));
+  assert.equal(reloaded.getProducer(), "LawUp eSign");
 });
 
 test("the certificate names the people who were sent a copy", async () => {
@@ -875,7 +880,7 @@ test("spaces inside an answer are kept as they were typed", async () => {
 // Audit rows print "time | event | actor". Returns the events in the order
 // the certificate lists them.
 function certificateEventOrder(text: string): string[] {
-  return [...text.matchAll(/UTC \| ([a-z_]+) \|/g)].map((match) => match[1]);
+  return [...text.matchAll(/IST \| ([a-z_]+) \|/g)].map((match) => match[1]);
 }
 
 async function renderCertificateText(

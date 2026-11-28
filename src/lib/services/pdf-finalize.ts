@@ -9,6 +9,7 @@ import {
 } from "../schemas/envelope.ts";
 import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
+import { SIGNUDOC_NAME } from "../branding.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
 import { hasSharedSigningStep, signingStepOf } from "../signing-steps.ts";
 import { describeSignerCorrectedEvent } from "./audit.ts";
@@ -193,14 +194,20 @@ type WrappedLine = {
   text: string;
 };
 
+// sv-SE gives the certificate a consistent YYYY-MM-DD HH:mm:ss display.
+const certificateTimestampFormatter = new Intl.DateTimeFormat("sv-SE", {
+  dateStyle: "short",
+  timeStyle: "medium",
+  hourCycle: "h23",
+  timeZone: "Asia/Kolkata",
+});
+
 function formatAuditTimestamp(timestamp: number | null | undefined): string {
   if (typeof timestamp !== "number") {
     return "—";
   }
 
-  const value = new Date(timestamp * 1000);
-
-  return value.toISOString().replace(".000Z", " UTC");
+  return `${certificateTimestampFormatter.format(timestamp * 1000)} IST`;
 }
 
 function chunkLongWord(
@@ -607,8 +614,8 @@ function getEnvelopeStatusLabel(status: EnvelopeRecord["status"]): string {
 
 function getCertificateTitle(envelope: EnvelopeRecord): string {
   return envelope.status === "completed"
-    ? "SignuDoc Certificate of Completion"
-    : "SignuDoc Audit Certificate";
+    ? `${SIGNUDOC_NAME} Certificate of Completion`
+    : `${SIGNUDOC_NAME} Audit Certificate`;
 }
 
 function getTerminalTimestampLabel(envelope: EnvelopeRecord): string {
@@ -2474,8 +2481,10 @@ export async function renderEnvelopeCertificatePdf(
     signedPdfSha256: input.signedPdfSha256,
     signers: input.signers,
   });
-  pdfDocument.setTitle(`Audit certificate: ${input.envelope.title}`);
-  pdfDocument.setProducer("SignuDoc");
+  pdfDocument.setTitle(
+    `${getCertificateTitle(input.envelope)}: ${input.envelope.title}`,
+  );
+  pdfDocument.setProducer(SIGNUDOC_NAME);
 
   return seal(pdfDocument, "certificate");
 }
