@@ -724,7 +724,10 @@ async function drawFieldValue(
   switch (field.type) {
     case "signature":
     case "initials": {
-      if (field.inputMethod === "drawn" && field.imageKey) {
+      if (
+        (field.inputMethod === "drawn" || field.inputMethod === "uploaded") &&
+        field.imageKey
+      ) {
         const image = await getEmbeddedPng(
           field.imageKey,
           imageCache,
@@ -2554,7 +2557,8 @@ export async function renderFinalizedEnvelopePdf(
       signature: stampedFields.some(
         (field) =>
           (field.type === "signature" || field.type === "initials") &&
-          field.inputMethod !== "drawn",
+          field.inputMethod !== "drawn" &&
+          field.inputMethod !== "uploaded",
       ),
     },
   );

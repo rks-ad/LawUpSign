@@ -15,7 +15,7 @@ type FooterLink = {
 
 // Links may be pages on this site ("/terms") or the organization's own
 // absolute URLs. Either way the email gets an absolute URL.
-function buildFooterLinks(branding: Branding, env: EnvSource): FooterLink[] {
+export function buildFooterLinks(branding: Branding, env: EnvSource): FooterLink[] {
   const candidates: Array<[label: string, url: string | null]> = [
     ["Terms of Service", branding.termsUrl],
     // Without the organization's own policy, the notice built from the

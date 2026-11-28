@@ -98,13 +98,13 @@ const deadlineFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
   month: "long",
-timeZone: "Asia/Kolkata",
+  timeZone: "Asia/Kolkata",
   year: "numeric",
 });
 
-/** "December 12, 2026 at 9:20 PM UTC" */
+/** "December 12, 2026 at 9:20 PM IST" */
 export function formatDeadline(unixTimestamp: number): string {
   return `${deadlineFormatter
     .format(new Date(unixTimestamp * 1000))
-    .replace(/[  ]/g, " ")} UTC`;
+    .replace(/[  ]/g, " ")} IST`;
 }

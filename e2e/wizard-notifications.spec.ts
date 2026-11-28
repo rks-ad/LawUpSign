@@ -3,10 +3,11 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
+import sharp from "sharp";
 
 import { e2eDatabaseUrl } from "../playwright.config";
 import { writeSamplePdf } from "./support/sample-pdf";
-import { waitForEmail } from "./support/outbox";
+import { extractLink, waitForEmail } from "./support/outbox";
 
 test("the notification bell updates live and respects inbox and workspace settings", async ({
   page,
@@ -144,7 +145,67 @@ test("the notification bell updates live and respects inbox and workspace settin
       [page.url().split("/").at(-1)],
     );
     expect(sent.rows[0].notification_events).toEqual([]);
-    await waitForEmail({ template: "signing_invitation", to: signerEmail });
+    const invitation = await waitForEmail({
+      template: "signing_invitation",
+      to: signerEmail,
+    });
+    expect(invitation.subject).toBe(
+      "Signature requested: Notification choices",
+    );
+    expect(invitation.html).toContain("lawup-esign-mark.png");
+    expect(invitation.html).toContain("Need help with signing?");
+    expect(invitation.text).toContain("IST");
+
+    await page.goto(extractLink(invitation.text, "/sign/"));
+    const consent = page.getByRole("dialog", { name: "Before you sign" });
+    await consent
+      .getByRole("checkbox", {
+        name: "I agree to use electronic records and signatures",
+      })
+      .check();
+    await consent.getByRole("button", { name: "Agree and continue" }).click();
+    await expect(consent).toBeHidden();
+    await page.getByRole("button", { exact: true, name: "Signature" }).click();
+    const signature = page.getByRole("dialog", { name: "Add your signature" });
+    await signature.getByRole("tab", { name: "Upload" }).click();
+    const input = signature.getByLabel("Signature image");
+    await input.setInputFiles({
+      name: "too-large.png",
+      mimeType: "image/png",
+      buffer: Buffer.alloc(205_000),
+    });
+    await expect(signature.getByRole("alert")).toHaveText(
+      "Choose a JPG or PNG image up to 200 KB.",
+    );
+    const jpeg = await sharp({
+      create: { width: 160, height: 40, channels: 3, background: "#223355" },
+    })
+      .jpeg()
+      .toBuffer();
+    await input.setInputFiles({
+      name: "signature.jpg",
+      mimeType: "image/jpeg",
+      buffer: jpeg,
+    });
+    await expect(
+      signature.getByAltText("Uploaded signature preview"),
+    ).toBeVisible();
+    await signature.getByRole("button", { name: "Remove image" }).click();
+    await expect(
+      signature.getByRole("button", { name: "Apply signature" }),
+    ).toBeDisabled();
+    await input.setInputFiles({
+      name: "signature.jpg",
+      mimeType: "image/jpeg",
+      buffer: jpeg,
+    });
+    await signature.getByRole("button", { name: "Apply signature" }).click();
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Finish signing?" })
+      .getByRole("button", { name: "Finish signing" })
+      .click();
+    await expect(page).toHaveURL(/\/sign\/[^/]+\/done/);
   } finally {
     await database.query(
       "UPDATE notification_policy SET in_app_events = $1, email_events = $2, allow_envelope_choices = $3",

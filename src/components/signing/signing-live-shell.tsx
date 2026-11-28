@@ -57,18 +57,22 @@ import { getInitials } from "@/lib/initials";
 import { truncateToWholeCharacters } from "@/lib/text-truncate";
 import { postToEmbedParent } from "./embed-parent-message";
 
+import { MAX_UPLOADED_SIGNATURE_BYTES } from "@/lib/schemas/field";
+
 const typedSignatureFont =
   '"Snell Roundhand", "Brush Script MT", "Segoe Script", cursive';
 
+type SignatureMode = "drawn" | "typed" | "uploaded";
+
 type SignatureEntry = {
   imageDataUrl?: string | null;
-  inputMethod: "drawn" | "typed";
+  inputMethod: SignatureMode;
   value: string;
 };
 
 type SignatureModalState = {
   fieldId: string;
-  mode: "drawn" | "typed";
+  mode: SignatureMode;
   type: "initials" | "signature";
 };
 
@@ -410,6 +414,20 @@ function buildSigningSubmissionPayload(
       const entry = signatureValues[field.id];
 
       if (!entry) {
+        continue;
+      }
+
+      if (
+        entry.inputMethod === "uploaded" &&
+        entry.imageDataUrl &&
+        field.type === "signature"
+      ) {
+        fields.push({
+          fieldId: field.id,
+          imageDataUrl: entry.imageDataUrl,
+          inputMethod: "uploaded",
+          type: "signature",
+        });
         continue;
       }
 
@@ -1772,8 +1790,7 @@ function CurrentSignerField({
         type="button"
       >
         <span className="pointer-events-none flex h-full w-full items-center justify-center overflow-hidden px-1 text-center">
-          {signatureEntry?.inputMethod === "drawn" &&
-          signatureEntry.imageDataUrl ? (
+          {signatureEntry?.imageDataUrl ? (
             <span className="relative block h-full w-full">
               <Image
                 alt={`${field.type === "initials" ? "Initials" : "Signature"} preview`}
@@ -2096,8 +2113,8 @@ function SignatureModal({
   onApply: (entry: SignatureEntry) => void;
   onClearDrawnSignature: () => void;
   onClose: () => void;
-  onModeChange: (mode: "drawn" | "typed") => void;
-  signatureMode: "drawn" | "typed";
+  onModeChange: (mode: SignatureMode) => void;
+  signatureMode: SignatureMode;
   signerName: string;
 }) {
   const [drawnSignatureDataUrl, setDrawnSignatureDataUrl] = useState<
@@ -2118,6 +2135,41 @@ function SignatureModal({
       ? truncateToWholeCharacters(getSignerInitials(signerName), 4)
       : signerName;
   });
+  const [uploadedImage, setUploadedImage] = useState(
+    existingEntry?.inputMethod === "uploaded"
+      ? (existingEntry.imageDataUrl ?? null)
+      : null,
+  );
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [readingUpload, setReadingUpload] = useState(false);
+
+  function readUpload(file: File) {
+    setUploadedImage(null);
+    setUploadError(null);
+    if (
+      file.size === 0 ||
+      file.size > MAX_UPLOADED_SIGNATURE_BYTES ||
+      !["image/png", "image/jpeg"].includes(file.type)
+    ) {
+      setUploadError("Choose a JPG or PNG image up to 200 KB.");
+      return;
+    }
+
+    const reader = new FileReader();
+    setReadingUpload(true);
+    reader.onload = () => {
+      setUploadedImage(
+        typeof reader.result === "string" ? reader.result : null,
+      );
+      setReadingUpload(false);
+    };
+    reader.onerror = () => {
+      setUploadError("Could not read this image. Try a different file.");
+      setReadingUpload(false);
+    };
+    reader.readAsDataURL(file);
+  }
+
   const drawPreviewMessage =
     drawnSignatureVersion === 0
       ? "Draw with mouse or finger"
@@ -2125,10 +2177,29 @@ function SignatureModal({
   const typedPlaceholder =
     fieldType === "initials" ? "Type your initials" : "Type your signature";
   const normalizedTypedSignatureValue = typedSignatureValue.trim();
+  const signatureEntry: SignatureEntry =
+    signatureMode === "typed"
+      ? {
+          inputMethod: "typed",
+          imageDataUrl: null,
+          value: normalizedTypedSignatureValue,
+        }
+      : signatureMode === "drawn"
+        ? {
+            inputMethod: "drawn",
+            imageDataUrl: drawnSignatureDataUrl,
+            value:
+              fieldType === "initials" ? "Drawn initials" : "Drawn signature",
+          }
+        : {
+            inputMethod: "uploaded",
+            imageDataUrl: uploadedImage,
+            value: "Uploaded signature",
+          };
   const canApply =
     signatureMode === "typed"
       ? normalizedTypedSignatureValue.length > 0
-      : Boolean(drawnSignatureDataUrl);
+      : Boolean(signatureEntry.imageDataUrl);
 
   function handleTypedSignatureValueChange(value: string) {
     if (fieldType === "initials") {
@@ -2149,7 +2220,7 @@ function SignatureModal({
     >
       <Tabs
         className="gap-4"
-        onValueChange={(value) => onModeChange(value as "typed" | "drawn")}
+        onValueChange={(value) => onModeChange(value as SignatureMode)}
         value={signatureMode}
       >
         <TabsList className="segmented flex h-auto w-full p-1 group-data-horizontal/tabs:h-auto">
@@ -2165,6 +2236,14 @@ function SignatureModal({
           >
             Draw
           </TabsTrigger>
+          {fieldType === "signature" ? (
+            <TabsTrigger
+              className="segmented-item h-auto min-h-10 flex-1 data-active:bg-white data-active:text-(--fg) data-active:shadow-[0_1px_3px_rgba(28,29,43,0.12)] after:hidden"
+              value="uploaded"
+            >
+              Upload
+            </TabsTrigger>
+          ) : null}
         </TabsList>
       </Tabs>
 
@@ -2204,6 +2283,61 @@ function SignatureModal({
             </p>
           </div>
         </div>
+      ) : signatureMode === "uploaded" ? (
+        <div className="well space-y-3 p-4">
+          <label className="grid gap-2 text-sm font-semibold">
+            Signature image
+            <input
+              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+              aria-describedby="signature-upload-formats"
+              className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-(--accent-soft) file:px-3 file:py-2 file:text-(--accent-ink)"
+              disabled={readingUpload}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) readUpload(file);
+              }}
+              type="file"
+            />
+          </label>
+          <p
+            className="text-xs text-(--secondary)"
+            id="signature-upload-formats"
+          >
+            JPG, JPEG or PNG, up to 200 KB
+          </p>
+          {readingUpload ? <p role="status">Reading image…</p> : null}
+          {uploadedImage ? (
+            <>
+              <div className="relative h-28 rounded-lg bg-white">
+                <Image
+                  alt="Uploaded signature preview"
+                  className="object-contain p-3"
+                  fill
+                  onError={() => {
+                    setUploadedImage(null);
+                    setUploadError(
+                      "Could not open this image. Try a different file.",
+                    );
+                  }}
+                  src={uploadedImage}
+                  unoptimized
+                />
+              </div>
+              <ShellButton
+                onClick={() => setUploadedImage(null)}
+                variant="ghost"
+              >
+                Remove image
+              </ShellButton>
+            </>
+          ) : null}
+          {uploadError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {uploadError}
+            </p>
+          ) : null}
+        </div>
       ) : (
         <div className="well p-3">
           <SignatureDrawCanvas
@@ -2235,24 +2369,7 @@ function SignatureModal({
         </ShellButton>
         <ShellButton
           disabled={!canApply}
-          onClick={() =>
-            onApply(
-              signatureMode === "drawn"
-                ? {
-                    imageDataUrl: drawnSignatureDataUrl,
-                    inputMethod: "drawn",
-                    value:
-                      fieldType === "initials"
-                        ? "Drawn initials"
-                        : "Drawn signature",
-                  }
-                : {
-                    imageDataUrl: null,
-                    inputMethod: "typed",
-                    value: normalizedTypedSignatureValue,
-                  },
-            )
-          }
+          onClick={() => onApply(signatureEntry)}
         >
           {fieldType === "initials" ? "Apply initials" : "Apply signature"}
         </ShellButton>

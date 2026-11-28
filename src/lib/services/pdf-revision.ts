@@ -359,7 +359,8 @@ export async function prepareSignerRevision(
           signature: fields.some(
             (field) =>
               (field.type === "signature" || field.type === "initials") &&
-              field.inputMethod !== "drawn",
+              field.inputMethod !== "drawn" &&
+              field.inputMethod !== "uploaded",
           ),
         },
       );

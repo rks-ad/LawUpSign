@@ -32,6 +32,7 @@ const fieldOptionSchema = z
   .max(MAX_FIELD_OPTION_LENGTH)
   .refine(isWellFormedUnicode, "Each choice must contain valid Unicode text");
 
+export const MAX_UPLOADED_SIGNATURE_BYTES = 200 * 1024;
 export const MAX_DRAWN_SIGNATURE_BYTES = 256 * 1024;
 const MAX_DRAWN_SIGNATURE_DATA_URL_LENGTH =
   "data:image/png;base64,".length +
@@ -230,6 +231,20 @@ const drawnSignatureSubmissionSchema = z.object({
     ),
 });
 
+const uploadedSignatureSubmissionSchema = z.object({
+  fieldId: idSchema,
+  type: z.literal("signature"),
+  inputMethod: z.literal("uploaded"),
+  imageDataUrl: z
+    .string()
+    .min(1)
+    .max(
+      "data:image/jpeg;base64,".length +
+        Math.ceil(MAX_UPLOADED_SIGNATURE_BYTES / 3) * 4,
+      "Upload a JPG or PNG signature image up to 200 KB.",
+    ),
+});
+
 const textSubmissionSchema = z.object({
   fieldId: idSchema,
   type: z.literal("text"),
@@ -265,6 +280,7 @@ const radioSubmissionSchema = z.object({
 export const signingFieldSubmissionSchema = z.union([
   typedSignatureSubmissionSchema,
   drawnSignatureSubmissionSchema,
+  uploadedSignatureSubmissionSchema,
   textSubmissionSchema,
   checkboxSubmissionSchema,
   numberSubmissionSchema,

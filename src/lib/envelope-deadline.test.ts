@@ -74,15 +74,15 @@ test("the next signer's link ends at the envelope's deadline", () => {
   );
 });
 
-test("a deadline is written out in full, in UTC", () => {
+test("a deadline is written out in full, in IST", () => {
   // 2027-01-15 08:00:00 UTC
   assert.equal(
     formatDeadline(1_800_000_000),
-    "January 15, 2027 at 8:00 AM UTC",
+    "January 15, 2027 at 1:30 PM IST",
   );
   assert.equal(
     buildDeadlineLine(1_800_000_000),
-    "This request expires on January 15, 2027 at 8:00 AM UTC.",
+    "This request expires on January 15, 2027 at 1:30 PM IST.",
   );
   assert.equal(buildDeadlineLine(null), null);
 });

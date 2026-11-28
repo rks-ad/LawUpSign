@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 
+import { normalizeUploadedSignature } from "./services/uploaded-signature.ts";
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
@@ -140,7 +141,7 @@ type FieldPersistenceUpdate = {
   checked: boolean | null;
   fieldId: string;
   imageKey: string | null;
-  inputMethod: "auto" | "drawn" | "typed" | null;
+  inputMethod: "auto" | "drawn" | "uploaded" | "typed" | null;
   submittedAt: number | null;
   value: string | null;
 };
@@ -203,7 +204,7 @@ type SigningFieldRow = {
   height: number;
   id: string;
   imageKey: string | null;
-  inputMethod: "auto" | "drawn" | "typed" | null;
+  inputMethod: "auto" | "drawn" | "uploaded" | "typed" | null;
   label: string | null;
   options: string[] | null;
   page: number;
@@ -2432,7 +2433,7 @@ async function assertTypedValuesFitTheirFields(
  * What the signer's submission changes: each of their fields' new value,
  * checked against what the field accepts, and the drawn signatures to store.
  */
-function buildSignerSubmission(
+async function buildSignerSubmission(
   context: SigningContext,
   parsedInput: SigningSubmission,
   submittedAt: number,
@@ -2467,7 +2468,7 @@ function buildSignerSubmission(
     return {
       currentSignerFields,
       currentSignerId,
-      drawnSignatureUploads: [] as Array<{
+      signatureImageUploads: [] as Array<{
         body: Uint8Array;
         imageKey: string;
       }>,
@@ -2510,11 +2511,12 @@ function buildSignerSubmission(
     submittedAt,
     parsedInput.clientTimezoneOffsetMinutes,
   );
-  const drawnSignatureUploads: Array<{
+  const signatureImageUploads: Array<{
     body: Uint8Array;
     imageKey: string;
   }> = [];
   const fieldUpdates = new Map<string, FieldPersistenceUpdate>();
+  const normalizedUploads = new Map<string, Uint8Array>();
 
   for (const field of currentSignerFields) {
     const submission = relevantSubmissions.get(field.id);
@@ -2555,15 +2557,30 @@ function buildSignerSubmission(
         userId: context.envelope.userId,
       });
 
-      drawnSignatureUploads.push({
-        body: parsePngDataUrl(submission.imageDataUrl),
-        imageKey,
-      });
+      let body: Uint8Array;
+      if (submission.inputMethod === "uploaded") {
+        try {
+          body =
+            normalizedUploads.get(submission.imageDataUrl) ??
+            (await normalizeUploadedSignature(submission.imageDataUrl));
+          normalizedUploads.set(submission.imageDataUrl, body);
+        } catch (error) {
+          throw new SigningMutationError(
+            error instanceof Error
+              ? error.message
+              : "Unable to read the signature image.",
+            400,
+          );
+        }
+      } else {
+        body = parsePngDataUrl(submission.imageDataUrl);
+      }
+      signatureImageUploads.push({ body, imageKey });
       fieldUpdates.set(field.id, {
         checked: null,
         fieldId: field.id,
         imageKey,
-        inputMethod: "drawn",
+        inputMethod: submission.inputMethod,
         submittedAt,
         value: null,
       });
@@ -2657,7 +2674,7 @@ function buildSignerSubmission(
   return {
     currentSignerFields,
     currentSignerId,
-    drawnSignatureUploads,
+    signatureImageUploads,
     fieldUpdates,
   };
 }
@@ -2833,9 +2850,9 @@ async function submitSigningOnce(
   const {
     currentSignerFields,
     currentSignerId,
-    drawnSignatureUploads,
+    signatureImageUploads,
     fieldUpdates,
-  } = buildSignerSubmission(context, parsedInput, submittedAt);
+  } = await buildSignerSubmission(context, parsedInput, submittedAt);
 
   await assertTypedValuesFitTheirFields(context, fieldUpdates);
   const presentedTokenHash = hashOpaqueToken(token);
@@ -2864,7 +2881,7 @@ async function submitSigningOnce(
       url: string;
     }[] = [];
 
-    for (const upload of drawnSignatureUploads) {
+    for (const upload of signatureImageUploads) {
       await storageService.putObject({
         body: upload.body,
         contentType: "image/png",
@@ -2890,8 +2907,10 @@ async function submitSigningOnce(
             )
             .map((update) => update.inputMethod)
             .filter(
-              (method): method is "typed" | "drawn" =>
-                method === "typed" || method === "drawn",
+              (method): method is "typed" | "drawn" | "uploaded" =>
+                method === "typed" ||
+                method === "drawn" ||
+                method === "uploaded",
             ),
         ),
       ],
@@ -3442,7 +3461,7 @@ async function submitSigningOnce(
   } catch (error) {
     if (!signingStatePersisted) {
       await Promise.all(
-        drawnSignatureUploads.map((upload) =>
+        signatureImageUploads.map((upload) =>
           storageService.deleteObject(upload.imageKey).catch(() => undefined),
         ),
       );
@@ -3507,15 +3526,15 @@ export async function prepareSignerSubmission(
     );
   }
 
-  const { currentSignerId, drawnSignatureUploads, fieldUpdates } =
-    buildSignerSubmission(context, parsedInput, submittedAt);
+  const { currentSignerId, signatureImageUploads, fieldUpdates } =
+    await buildSignerSubmission(context, parsedInput, submittedAt);
 
   await assertTypedValuesFitTheirFields(context, fieldUpdates);
 
   return {
     context,
     images: new Map(
-      drawnSignatureUploads.map((upload) => [upload.imageKey, upload.body]),
+      signatureImageUploads.map((upload) => [upload.imageKey, upload.body]),
     ),
     signerFields: applyFieldUpdatesToRecords(
       context.fields,

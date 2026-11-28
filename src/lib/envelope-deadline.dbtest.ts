@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 
 import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
 import type pg from "pg";
 
 import {
@@ -723,6 +724,73 @@ async function assertChangeRefused(
   assert.equal(envelope.rows[0]?.status, status);
   assert.equal((await verifyAuditChain(envelopeId, database)).ok, true);
 }
+
+test("an uploaded JPG is stored as PNG, appears in the sealed PDF and records its audit method", async () => {
+  const envelope = await createSignableEnvelope();
+  const { service } = recordingEmailService();
+  try {
+    const jpg = await sharp({
+      create: { width: 160, height: 40, channels: 3, background: "#223355" },
+    })
+      .jpeg()
+      .toBuffer();
+    await submitSigningForToken(
+      envelope.token,
+      {
+        clientTimezoneOffsetMinutes: -330,
+        fields: [
+          {
+            fieldId: envelope.fieldId,
+            imageDataUrl: `data:image/jpeg;base64,${jpg.toString("base64")}`,
+            inputMethod: "uploaded",
+            type: "signature",
+          },
+        ],
+      },
+      {
+        database,
+        emailService: service,
+        storageService: envelope.storageService,
+      },
+    );
+
+    const {
+      rows: [field],
+    } = await database.query<{ method: string; imageKey: string }>(
+      'SELECT input_method AS method, image_key AS "imageKey" FROM fields WHERE id = $1',
+      [envelope.fieldId],
+    );
+    assert.equal(field.method, "uploaded");
+    const stored = await envelope.storageService.getObject(field.imageKey);
+    assert.equal((await sharp(stored.body).metadata()).format, "png");
+
+    const {
+      rows: [completed],
+    } = await database.query<{ status: string; key: string }>(
+      "SELECT status, signed_pdf_key AS key FROM envelopes WHERE id = $1",
+      [envelope.envelopeId],
+    );
+    assert.equal(completed.status, "completed");
+    const pdf = await envelope.storageService.getObject(completed.key);
+    const parsed = await PDFDocument.load(pdf.body);
+    assert.ok(
+      parsed.getPage(0).node.Resources()?.toString().includes("/XObject"),
+    );
+    const {
+      rows: [audit],
+    } = await database.query<{ methods: string[] }>(
+      "SELECT metadata->'signatureMethods' AS methods FROM audit_events WHERE envelope_id = $1 AND event = 'signed'",
+      [envelope.envelopeId],
+    );
+    assert.deepEqual(audit.methods, ["uploaded"]);
+    assert.equal(
+      (await verifyAuditChain(envelope.envelopeId, database)).ok,
+      true,
+    );
+  } finally {
+    await rm(envelope.storageDir, { force: true, recursive: true });
+  }
+});
 
 test("a change of deadline and the last signature do not lock each other out", async () => {
   const envelope = await createSignableEnvelope();

@@ -64,7 +64,12 @@ export const fieldTypes = [
   "radio",
 ] as const;
 
-export const fieldInputMethods = ["typed", "drawn", "auto"] as const;
+export const fieldInputMethods = [
+  "typed",
+  "drawn",
+  "uploaded",
+  "auto",
+] as const;
 
 export const auditEventTypes = [
   "created",
