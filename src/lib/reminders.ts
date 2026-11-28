@@ -34,7 +34,10 @@ import {
   describeRequestedAction,
 } from "./services/signing-invitation-email.ts";
 import { isEmbeddedEnvelope } from "./embedding.ts";
-import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
+import {
+  emailActionButton,
+  renderEnterpriseEmail,
+} from "./services/email-legal-footer.ts";
 import {
   formatReminderAvailableAt,
   getManualNudgeAvailableAt,
@@ -279,13 +282,17 @@ function buildReminderEmail(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.signerName)},</p>`,
     `<p>${escapeHtml(introLine)}</p>`,
-    `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
+    emailActionButton(input.signingUrl, action.linkText),
     deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",
     `<p>You do not need a ${escapeHtml(input.branding.productName)} account to ${action.accountLine}.</p>`,
     "<p>If you receive a newer invitation or reminder link, use the newest one.</p>",
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline:
+        input.signerRole === "approver"
+          ? "Approval reminder"
+          : "Signature reminder",
       htmlBody,
       textBody,
     },
@@ -293,12 +300,12 @@ function buildReminderEmail(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject,
     template: automatic
       ? ("automatic_reminder" as const)
       : ("manual_nudge" as const),
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
     to: input.signerEmail,
   };
 }

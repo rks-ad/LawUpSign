@@ -134,7 +134,10 @@ async function codeEmailsTo(email: string) {
       .map(
         async (file) =>
           JSON.parse(await readFile(path.join(outboxDir, file), "utf8")) as {
+            html: string;
+            subject: string;
             template: string;
+            text: string;
             to: string | string[];
           },
       ),
@@ -154,7 +157,17 @@ test("a resend during the cooldown says no new code was sent", async () => {
 
   assert.equal(first.sent, true);
   assert.equal(first.retryAfterSeconds, 0);
-  assert.equal((await codeEmailsTo(signer.email)).length, 1);
+  const messages = await codeEmailsTo(signer.email);
+  assert.equal(messages.length, 1);
+  const message = messages[0]!;
+  const code = message.text.match(/^\d{6}$/m)?.[0];
+  assert.ok(code);
+  assert.equal(message.subject, 'Your code for "Lease"');
+  assert.match(message.html, /lawup-esign-mark\.png/);
+  assert.match(message.html, /Your signing code/);
+  assert.match(message.html, new RegExp(`>${code}</p>`));
+  assert.match(message.html, /10 minutes/);
+  assert.match(message.html, /Need help\?/);
 
   const again = await sendSignerEmailCode(signer.token, { database });
 

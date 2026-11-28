@@ -214,6 +214,14 @@ test("the notification bell updates live and respects inbox and workspace settin
       .getByRole("button", { name: "Finish signing" })
       .click();
     await expect(page).toHaveURL(/\/sign\/[^/]+\/done/);
+    const completion = await waitForEmail({
+      template: "completion_notification",
+      to: signerEmail,
+    });
+    expect(completion.html).toContain("lawup-esign-mark.png");
+    expect(completion.html).toContain("Signing complete");
+    expect(completion.html).toContain("Download signed PDF");
+    expect(completion.html).toContain("Download redacted certificate");
   } finally {
     await database.query(
       "UPDATE notification_policy SET in_app_events = $1, email_events = $2, allow_envelope_choices = $3",

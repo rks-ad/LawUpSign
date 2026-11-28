@@ -54,14 +54,16 @@ export async function drainNotificationDeliveries(
 
   let sent = 0;
   let deferred = 0;
+  const activityUrl = new URL("/dashboard", appUrl).toString();
   for (const delivery of deliveries.rows) {
     let messageId: string | undefined;
     try {
       const result = await email.send(
         {
+          action: { label: "View activity", url: activityUrl },
           to: delivery.recipient,
           subject: notificationLabels[delivery.event],
-          textBody: `${notificationLabels[delivery.event]}. View your activity in LawUp eSign: ${new URL("/dashboard", appUrl)}`,
+          textBody: `${notificationLabels[delivery.event]}.\n\nView your activity in LawUp eSign:\n${activityUrl}`,
           template: "envelope_activity",
         },
         { idempotencyKey: `envelope-activity:${delivery.id}` },

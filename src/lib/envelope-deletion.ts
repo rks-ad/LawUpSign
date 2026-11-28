@@ -301,6 +301,7 @@ async function sendDeletionNotice(
 
   await emailService.send(
     {
+      ...(link ? { action: { label: "Review envelope", url: link } } : {}),
       subject: `"${target.title}" will be deleted on ${formatDay(deleteOn)}`,
       template: "deletion_notice",
       textBody: [
@@ -341,6 +342,7 @@ async function sendCancellationNotice(
 
   await emailService.send(
     {
+      ...(link ? { action: { label: "Review envelope", url: link } } : {}),
       subject: `"${target.title}" will not be deleted`,
       template: "deletion_notice",
       textBody: [

@@ -93,7 +93,7 @@ import {
   resolveEmailAddresses,
   type EmailService,
 } from "./services/email.ts";
-import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
+import { renderEnterpriseEmail } from "./services/email-legal-footer.ts";
 import { buildSigningInvitationEmail } from "./services/signing-invitation-email.ts";
 import {
   findTypedValueTooLongForField,
@@ -1758,8 +1758,9 @@ function buildVoidNotificationEmail(input: {
     `<p>${escapeHtml(input.senderName)} voided &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; in ${escapeHtml(input.branding.productName)}.</p>`,
     `<p>${escapeHtml(outcome)}</p>`,
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline: "Envelope voided",
       htmlBody,
       textBody,
     },
@@ -1767,10 +1768,10 @@ function buildVoidNotificationEmail(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject,
     template: "void_notification" as const,
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
     to: input.signerEmail,
   };
 }

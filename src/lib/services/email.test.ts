@@ -44,6 +44,56 @@ const MESSAGE = {
   to: "signer@example.test",
 };
 
+test("plain activity notices reach Resend with the Enterprise layout and their existing delivery metadata", async () => {
+  const action = {
+    label: "View activity",
+    url: "https://sign.example.test/dashboard",
+  };
+  const message = {
+    action,
+    template: "envelope_activity" as const,
+    subject: "Document opened",
+    textBody: `Document opened.\n\n${action.url}`,
+    to: MESSAGE.to,
+  };
+  const service = createEmailService({
+    env: { APP_URL: "https://sign.example.test" },
+    resendClient: {
+      emails: {
+        async send(payload: unknown, options: unknown) {
+          assert.deepEqual(options, { idempotencyKey: "activity:test" });
+          const { html, subject, tags, text, to } = payload as {
+            html: string;
+            subject: string;
+            tags: unknown;
+            text: string;
+            to: string[];
+          };
+          assert.equal(subject, message.subject);
+          assert.deepEqual(tags, [
+            { name: "category", value: message.template },
+          ]);
+          assert.deepEqual(to, [message.to]);
+          assert.match(html, /lawup-esign-mark\.png/);
+          assert.match(html, /View activity/);
+          assert.match(html, /href="https:\/\/sign\.example\.test\/dashboard"/);
+          assert.ok(text.startsWith(message.textBody));
+          return SENT;
+        },
+      },
+    } as unknown as Resend,
+    resolveAddresses: async () => ({
+      senderAddress: "LawUp <hello@example.test>",
+      supportAddress: null,
+    }),
+  });
+
+  const result = await service.send(message, {
+    idempotencyKey: "activity:test",
+  });
+  assert.equal(result.messageId, "email_1");
+});
+
 /** An email service whose Resend client gives these answers, in order. */
 function serviceAnswering(answers: Answer[]) {
   const waits: number[] = [];

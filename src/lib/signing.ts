@@ -71,7 +71,10 @@ import {
   type EmailAttachment,
   type EmailService,
 } from "./services/email.ts";
-import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
+import {
+  emailActionButton,
+  renderEnterpriseEmail,
+} from "./services/email-legal-footer.ts";
 import { hashOpaqueToken } from "./services/opaque-tokens.ts";
 import {
   finalizeEnvelope,
@@ -408,10 +411,11 @@ function buildCompletionSenderEmail(input: {
     `<p>Hi ${escapeHtml(input.senderName)},</p>`,
     `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; has been fully signed in ${escapeHtml(input.branding.productName)}.</p>`,
     "<p>The final signed PDF and certificate are ready in your dashboard.</p>",
-    `<p><a href="${escapeHtml(completedUrl)}">Review the completed envelope</a></p>`,
+    emailActionButton(completedUrl, "Review the completed envelope"),
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline: "Signing complete",
       htmlBody,
       textBody,
     },
@@ -419,10 +423,10 @@ function buildCompletionSenderEmail(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject,
     template: "completion_notification" as const,
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
     to: input.senderEmail,
   };
 }
@@ -460,10 +464,11 @@ function buildDeclineNotificationEmail(input: {
     reasonLine
       ? `<p><strong>Reason provided:</strong> ${escapeHtml(input.declineReason!.trim())}</p>`
       : "",
-    `<p><a href="${escapeHtml(envelopeUrl)}">Review the envelope</a></p>`,
+    emailActionButton(envelopeUrl, "Review the envelope"),
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline: input.rejected ? "Approval declined" : "Signature declined",
       htmlBody,
       textBody,
     },
@@ -471,10 +476,10 @@ function buildDeclineNotificationEmail(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject,
     template: "decline_notification" as const,
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
     to: input.senderEmail,
   };
 }
@@ -518,10 +523,12 @@ function buildCompletionSignerEmail(input: {
       ? "<p>The completed document and its certificate are attached. Keep them: they are your copy of the agreement.</p>"
       : "<p>The completed document and its certificate are ready.</p>",
     `<p>Download links are available for ${RECIPIENT_DOWNLOAD_LINK_TTL_DAYS} days. An expired link offers to send a new one.</p>`,
-    `<p><a href="${escapeHtml(input.signedDownloadUrl)}">Download signed PDF</a><br /><a href="${escapeHtml(input.evidenceDownloadUrl)}">Download redacted certificate</a></p>`,
+    emailActionButton(input.signedDownloadUrl, "Download signed PDF"),
+    `<p><a href="${escapeHtml(input.evidenceDownloadUrl)}">Download redacted certificate</a></p>`,
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline: "Signing complete",
       htmlBody,
       textBody,
     },
@@ -529,10 +536,10 @@ function buildCompletionSignerEmail(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject,
     template: "completion_notification" as const,
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
     to: input.signerEmail,
   };
 }
@@ -1542,10 +1549,13 @@ export async function sendSignerEmailCode(
   const htmlBody = [
     `<p>Hi ${escapeHtml(context.signer.name)},</p>`,
     `<p>Your code to open &ldquo;${escapeHtml(context.envelope.title)}&rdquo; in ${escapeHtml(branding.productName)} is:</p>`,
-    `<p style="font-size:24px;font-weight:700;letter-spacing:4px">${issued.code}</p>`,
+    `<p style="margin:20px 0;padding:14px 18px;background:#f2f5f9;border:1px solid #dfe5ee;border-radius:6px;text-align:center;color:#111c36;font-family:Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:4px">${escapeHtml(issued.code)}</p>`,
     `<p>It works for ${String(minutes)} minutes. If you did not just open a signing link, ignore this email.</p>`,
   ].join("");
-  const body = withUserEmailLegalFooter({ htmlBody, textBody }, branding);
+  const body = renderEnterpriseEmail(
+    { headline: "Your signing code", htmlBody, textBody },
+    branding,
+  );
   let delivery: Awaited<ReturnType<EmailService["send"]>>;
 
   try {

@@ -949,6 +949,7 @@ async function warnBeforeRetentionDeletion(
 
   await emailService.send(
     {
+      ...(link ? { action: { label: "Review envelope", url: link } } : {}),
       subject: `"${envelope.title}" will be deleted on ${formatDay(deleteOn)}`,
       template: "retention_notice",
       textBody: [

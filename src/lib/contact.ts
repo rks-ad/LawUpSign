@@ -1,7 +1,9 @@
 import { contactFormSchema, type ContactFormInput } from "./schemas/contact.ts";
 import { resolvePublicSupportAddress } from "./public-contact.ts";
 import { createEmailService } from "./services/email.ts";
+import { renderEnterpriseEmail } from "./services/email-legal-footer.ts";
 import { ServiceConfigurationError } from "./services/service-config.ts";
+import { getBranding } from "./settings.ts";
 import { type EnvSource } from "./utils/env.ts";
 import { escapeHtml } from "./utils/html.ts";
 
@@ -112,25 +114,34 @@ export async function submitPublicContactMessage(
   try {
     const supportAddress = await resolvePublicSupportAddress(env);
     const emailService = createEmailService({ env });
+    const branding = await getBranding(env);
+    const intro = `A new public contact request was submitted through ${branding.productName}.`;
     const deliveryResult = await emailService.send({
-      htmlBody: [
-        "<p>A new public contact request was submitted through SignuDoc.</p>",
-        `<p><strong>Name:</strong> ${escapeHtml(parsedInput.name)}<br /><strong>Email:</strong> ${escapeHtml(parsedInput.email)}<br /><strong>Submitted at:</strong> ${escapeHtml(submittedAt)}</p>`,
-        `<p><strong>Message:</strong><br />${escapedMessageHtml}</p>`,
-      ].join(""),
+      ...renderEnterpriseEmail(
+        {
+          headline: "New contact request",
+          htmlBody: [
+            `<p>${escapeHtml(intro)}</p>`,
+            `<p><strong>Name:</strong> ${escapeHtml(parsedInput.name)}<br /><strong>Email:</strong> ${escapeHtml(parsedInput.email)}<br /><strong>Submitted at:</strong> ${escapeHtml(submittedAt)}</p>`,
+            `<p><strong>Message:</strong><br />${escapedMessageHtml}</p>`,
+          ].join(""),
+          textBody: [
+            intro,
+            "",
+            `Name: ${parsedInput.name}`,
+            `Email: ${parsedInput.email}`,
+            `Submitted at: ${submittedAt}`,
+            "",
+            "Message:",
+            parsedInput.message,
+          ].join("\n"),
+        },
+        branding,
+        env,
+      ),
       replyTo: parsedInput.email,
       subject: `[Contact] ${parsedInput.name}`,
       template: "contact_form",
-      textBody: [
-        "A new public contact request was submitted through SignuDoc.",
-        "",
-        `Name: ${parsedInput.name}`,
-        `Email: ${parsedInput.email}`,
-        `Submitted at: ${submittedAt}`,
-        "",
-        "Message:",
-        parsedInput.message,
-      ].join("\n"),
       to: supportAddress,
     });
 

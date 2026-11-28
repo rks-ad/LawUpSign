@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { Resend } from "resend";
 
-import { getSettings } from "../settings.ts";
+import { buildBranding, type Branding } from "../branding.ts";
+import { getBranding, getSettings, resolveSettings } from "../settings.ts";
 import { type EmailTemplateKind } from "../types/domain.ts";
 import {
   getEnv,
@@ -13,6 +14,7 @@ import {
   type EnvSource,
 } from "../utils/env.ts";
 import { buildEmailAddresses, type EmailAddresses } from "./email-addresses.ts";
+import { renderEnterpriseEmail } from "./email-legal-footer.ts";
 import { CAPTURED_MESSAGE_ID_PREFIX } from "./captured-email.ts";
 import {
   assertServiceConfig,
@@ -52,6 +54,8 @@ export function fitsAsAttachments(
 }
 
 export type TransactionalEmailMessage = {
+  /** A primary button for templates whose content is otherwise plain text. */
+  action?: { url: string; label: string };
   /** Not allowed in sendBatch: Resend's batch endpoint takes none. */
   attachments?: EmailAttachment[];
   htmlBody?: string;
@@ -180,6 +184,36 @@ function buildResendPayload(
   };
 }
 
+const plainMessageHeadlines: Partial<Record<EmailTemplateKind, string>> = {
+  account_closure_request: "Account closure requested",
+  deletion_notice: "Document deletion update",
+  envelope_activity: "Envelope activity",
+  expiry_notice: "Signing deadline passed",
+  retention_notice: "Document retention notice",
+  signing_lock_alert: "Signing locked",
+};
+
+function prepareEmail(
+  message: TransactionalEmailMessage,
+  branding: Branding,
+  env: EnvSource,
+): TransactionalEmailMessage {
+  if (message.htmlBody !== undefined) return message;
+
+  return {
+    ...message,
+    ...renderEnterpriseEmail(
+      {
+        action: message.action,
+        headline: plainMessageHeadlines[message.template] ?? message.subject,
+        textBody: message.textBody,
+      },
+      branding,
+      env,
+    ),
+  };
+}
+
 export interface EmailService {
   send(
     message: TransactionalEmailMessage,
@@ -241,6 +275,9 @@ export function isCaptureEmailDriverAllowed(
 function createCaptureEmailService(
   env: EnvSource,
   resolveAddresses: () => Promise<EmailAddresses>,
+  prepare: (
+    message: TransactionalEmailMessage,
+  ) => Promise<TransactionalEmailMessage>,
 ): EmailService {
   if (!isCaptureEmailDriverAllowed(env)) {
     throw new Error(CAPTURE_IN_PRODUCTION_ERROR_MESSAGE);
@@ -257,6 +294,7 @@ function createCaptureEmailService(
     message: TransactionalEmailMessage,
   ): Promise<EmailDeliveryResult> {
     const config = await resolveAddresses();
+    const prepared = await prepare(message);
     const messageId = `${CAPTURED_MESSAGE_ID_PREFIX}${randomUUID()}`;
     const filePath = path.join(
       /*turbopackIgnore: true*/ captureDir,
@@ -272,7 +310,10 @@ function createCaptureEmailService(
       temporaryPath,
       JSON.stringify(
         {
-          ...buildResendPayload({ ...message, attachments: undefined }, config),
+          ...buildResendPayload(
+            { ...prepared, attachments: undefined },
+            config,
+          ),
           // The files themselves are not written out; their names, sizes
           // and fingerprints are enough to check what would have been sent.
           attachments: message.attachments?.map((attachment) => ({
@@ -382,12 +423,21 @@ export function createLazyEmailService(
 
 export function createEmailService({
   env = process.env,
-  resolveAddresses = () => resolveEmailAddresses(env),
+  resolveAddresses,
   resendClient,
   wait = waitFor,
 }: CreateEmailServiceOptions = {}): EmailService {
+  const resolveSender = resolveAddresses ?? (() => resolveEmailAddresses(env));
+  const resolveBranding = resolveAddresses
+    ? async () => buildBranding(resolveSettings(null, env))
+    : () => getBranding(env);
+  const prepare = async (message: TransactionalEmailMessage) =>
+    message.htmlBody === undefined
+      ? prepareEmail(message, await resolveBranding(), env)
+      : message;
+
   if (!resendClient && resolveEmailDriver(env) === "capture") {
-    return createCaptureEmailService(env, resolveAddresses);
+    return createCaptureEmailService(env, resolveSender, prepare);
   }
 
   if (!resendClient) {
@@ -398,11 +448,12 @@ export function createEmailService({
 
   return {
     async send(message, options) {
-      const config = await resolveAddresses();
+      const config = await resolveSender();
+      const prepared = await prepare(message);
       const { data, error } = await sendWithinRateLimit(
         () =>
           client.emails.send(
-            buildResendPayload(message, config),
+            buildResendPayload(prepared, config),
             buildResendOptions(options),
           ),
         wait,
@@ -428,13 +479,20 @@ export function createEmailService({
         throw new Error("Messages with attachments must be sent one by one.");
       }
 
-      const config = await resolveAddresses();
+      const config = await resolveSender();
+      const branding = messages.some(
+        (message) => message.htmlBody === undefined,
+      )
+        ? await resolveBranding()
+        : null;
+      const payloads = messages.map((message) =>
+        buildResendPayload(
+          branding ? prepareEmail(message, branding, env) : message,
+          config,
+        ),
+      );
       const { data, error } = await sendWithinRateLimit(
-        () =>
-          client.batch.send(
-            messages.map((message) => buildResendPayload(message, config)),
-            buildResendOptions(options),
-          ),
+        () => client.batch.send(payloads, buildResendOptions(options)),
         wait,
       );
 

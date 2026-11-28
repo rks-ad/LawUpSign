@@ -15,7 +15,10 @@ import {
   type EmailService,
   type TransactionalEmailMessage,
 } from "../services/email.ts";
-import { withUserEmailLegalFooter } from "../services/email-legal-footer.ts";
+import {
+  emailActionButton,
+  renderEnterpriseEmail,
+} from "../services/email-legal-footer.ts";
 import { consumeRateLimit } from "../security/rate-limit.ts";
 import {
   getClientIpHeaderNames,
@@ -115,11 +118,12 @@ function buildEmailVerificationMessage(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.name)},</p>`,
     `<p>Verify your email address to finish setting up your ${escapeHtml(productName)} sender account.</p>`,
-    `<p><a href="${escapeHtml(input.url)}">Verify your email</a></p>`,
+    emailActionButton(input.url, "Verify your email"),
     "<p>If you didn't request this, you can ignore this email.</p>",
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline: "Verify your email",
       htmlBody,
       textBody,
     },
@@ -127,10 +131,10 @@ function buildEmailVerificationMessage(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject: `Verify your ${productName} email`,
     template: "email_verification" as const,
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
   };
 }
 
@@ -152,11 +156,12 @@ function buildChangeEmailConfirmationMessage(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.name)},</p>`,
     `<p>Confirm that you want to change your ${escapeHtml(productName)} sender email to ${escapeHtml(input.newEmail)}.</p>`,
-    `<p><a href="${escapeHtml(input.url)}">Confirm this email change</a></p>`,
+    emailActionButton(input.url, "Confirm this email change"),
     "<p>If you didn't request this, you can ignore this email.</p>",
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline: "Confirm your email change",
       htmlBody,
       textBody,
     },
@@ -164,10 +169,10 @@ function buildChangeEmailConfirmationMessage(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject: `Confirm your ${productName} email change`,
     template: "change_email_confirmation" as const,
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
   };
 }
 
@@ -188,11 +193,12 @@ function buildPasswordResetMessage(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.name)},</p>`,
     `<p>Use the link below to reset your ${escapeHtml(productName)} password.</p>`,
-    `<p><a href="${escapeHtml(input.url)}">Reset your password</a></p>`,
+    emailActionButton(input.url, "Reset your password"),
     "<p>If you didn't request this reset, you can ignore this email.</p>",
   ].join("");
-  const legalFooter = withUserEmailLegalFooter(
+  const content = renderEnterpriseEmail(
     {
+      headline: "Reset your password",
       htmlBody,
       textBody,
     },
@@ -200,10 +206,10 @@ function buildPasswordResetMessage(input: {
   );
 
   return {
-    htmlBody: legalFooter.htmlBody,
+    htmlBody: content.htmlBody,
     subject: `Reset your ${productName} password`,
     template: "password_reset" as const,
-    textBody: legalFooter.textBody,
+    textBody: content.textBody,
   };
 }
 

@@ -176,6 +176,7 @@ function buildExpiryNotice(envelope: ExpiredEnvelopeRow) {
     : "";
 
   return {
+    ...(link ? { action: { label: "Review envelope", url: link } } : {}),
     subject: `"${envelope.title}" expired before everyone signed`,
     template: "expiry_notice" as const,
     textBody: [

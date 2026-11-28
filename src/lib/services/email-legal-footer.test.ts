@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HOSTED_BRANDING, type Branding } from "../branding.ts";
-import { withUserEmailLegalFooter } from "./email-legal-footer.ts";
+import { renderEnterpriseEmail } from "./email-legal-footer.ts";
 
 const env = { APP_URL: "https://sign.acme.com" };
-const body = { htmlBody: "<p>Hello</p>", textBody: "Hello" };
+const body = {
+  headline: "Request complete",
+  htmlBody: "<p>Hello</p>",
+  textBody: "Hello",
+};
 
 const neutral: Branding = {
   brandColor: null,
@@ -20,140 +24,87 @@ const neutral: Branding = {
   termsUrl: null,
 };
 
-test("the hosted service links to its own terms, privacy and contact pages", () => {
-  const result = withUserEmailLegalFooter(body, HOSTED_BRANDING, env);
+test("the hosted layout uses the LawUp header and the site's legal pages", () => {
+  const result = renderEnterpriseEmail(body, HOSTED_BRANDING, env);
 
-  assert.equal(
-    result.textBody,
-    [
-      "Hello",
-      "",
-      "Terms of Service:",
-      "https://sign.acme.com/terms",
-      "",
-      "Privacy Policy:",
-      "https://sign.acme.com/privacy",
-      "",
-      "Contact:",
-      "https://sign.acme.com/contact",
-    ].join("\n"),
-  );
+  assert.match(result.htmlBody, /background:#111c36/);
+  assert.match(result.htmlBody, /lawup-esign-mark\.png/);
+  assert.match(result.htmlBody, /<h1[^>]*>Request complete<\/h1>/);
+  assert.match(result.htmlBody, /mailto:help@lawup\.in/);
   assert.match(
     result.htmlBody,
-    /<a href="https:\/\/sign\.acme\.com\/terms">Terms of Service<\/a>/,
+    /href="https:\/\/sign\.acme\.com\/terms">Terms of Service/,
   );
-  assert.doesNotMatch(result.textBody, /Sent by|Sent using/);
+  assert.match(
+    result.textBody,
+    /Privacy Policy:\nhttps:\/\/sign\.acme\.com\/privacy/,
+  );
+  assert.match(result.textBody, /Contact:\nhttps:\/\/sign\.acme\.com\/contact/);
 });
 
-test("a neutral install with nothing else set links its signer privacy notice and says who sent the message", () => {
-  const result = withUserEmailLegalFooter(body, neutral, env);
+test("a neutral install with no privacy policy links its signer privacy notice", () => {
+  const result = renderEnterpriseEmail(body, neutral, env);
 
   assert.equal(
     result.textBody,
-    [
-      "Hello",
-      "",
-      "Privacy notice:",
-      "https://sign.acme.com/signer-privacy",
-      "",
-      "Sent by Acme Corp using SignuDoc.",
-    ].join("\n"),
+    "Hello\n\nPrivacy notice:\nhttps://sign.acme.com/signer-privacy",
   );
+  assert.match(result.htmlBody, />Acme Corp<\/td>/);
+  assert.doesNotMatch(result.htmlBody, /lawup-esign-mark/);
 });
 
-test("a neutral install links to the organization's own pages and support address", () => {
-  const result = withUserEmailLegalFooter(
+test("configured branding, support and legal links appear once and are escaped", () => {
+  const result = renderEnterpriseEmail(
     body,
     {
       ...neutral,
+      logoUrl: "/api/brand/logo?v=0123456789abcdef",
+      productName: "Harbour & <Finch>",
       privacyUrl: "https://acme.com/privacy",
       supportAddress: "help@acme.com",
-      termsUrl: "https://acme.com/terms",
-    },
-    env,
-  );
-
-  assert.equal(
-    result.textBody,
-    [
-      "Hello",
-      "",
-      "Terms of Service:",
-      "https://acme.com/terms",
-      "",
-      "Privacy Policy:",
-      "https://acme.com/privacy",
-      "",
-      "Questions? Contact help@acme.com.",
-      "",
-      "Sent by Acme Corp using SignuDoc.",
-    ].join("\n"),
-  );
-  assert.match(
-    result.htmlBody,
-    /<a href="mailto:help@acme\.com">help@acme\.com<\/a>/,
-  );
-});
-
-test("an install that has not been named yet does not invent a name", () => {
-  const result = withUserEmailLegalFooter(
-    body,
-    { ...neutral, organizationName: null, productName: "SignuDoc" },
-    env,
-  );
-
-  assert.match(result.textBody, /\n\nSent using SignuDoc\.$/);
-  assert.doesNotMatch(result.textBody, /Acme/);
-});
-
-test("the organization's name and links are escaped in the HTML part", () => {
-  const result = withUserEmailLegalFooter(
-    body,
-    {
-      ...neutral,
-      organizationName: "Harbour & <Finch>",
       termsUrl: 'https://acme.com/terms?a=1&b="2"',
     },
     env,
   );
 
-  assert.match(result.htmlBody, /Sent by Harbour &amp; &lt;Finch&gt; using/);
+  assert.match(result.htmlBody, /api\/brand\/logo\?v=0123456789abcdef/);
+  assert.match(result.htmlBody, /Harbour &amp; &lt;Finch&gt;/);
+  assert.match(result.htmlBody, /a=1&amp;b=%222%22/);
+  assert.equal(result.htmlBody.match(/mailto:help@acme\.com/g)?.length, 1);
+  assert.equal(result.htmlBody.match(/Privacy Policy/g)?.length, 1);
+  assert.match(result.textBody, /Need help\? Contact help@acme\.com\./);
   assert.doesNotMatch(result.htmlBody, /<Finch>/);
-  assert.doesNotMatch(result.htmlBody, /b="2"/);
-  // The plain-text part is not HTML and carries the name as it is.
-  assert.match(result.textBody, /Sent by Harbour & <Finch> using SignuDoc\./);
 });
 
-test("a neutral install with no links does not need to know its own URL", () => {
-  assert.doesNotThrow(() => withUserEmailLegalFooter(body, neutral, {}));
+test("a plain notice escapes its text and uses only its explicit action as a button", () => {
+  const url = "https://sign.acme.com/envelopes/1?x=1&y=2";
+  const textBody = `A & B <document>\n\nhttps://sender.example/path\n\n${url}`;
+  const result = renderEnterpriseEmail(
+    { headline: "Notice", textBody, action: { label: "Review envelope", url } },
+    neutral,
+    env,
+  );
+
+  assert.match(result.htmlBody, /A &amp; B &lt;document&gt;/);
+  assert.match(
+    result.htmlBody,
+    /href="https:\/\/sign\.acme\.com\/envelopes\/1\?x=1&amp;y=2"[^>]*>Review envelope<\/a>/,
+  );
+  assert.doesNotMatch(result.htmlBody, /href="https:\/\/sender\.example/);
+  assert.ok(result.textBody.startsWith(textBody));
 });
 
-test("an install with a logo puts it at the top of the HTML part only", () => {
-  const result = withUserEmailLegalFooter(
+test("an install without a public URL can send absolute links and skips relative assets", () => {
+  const result = renderEnterpriseEmail(
     body,
     {
       ...neutral,
       logoUrl: "/api/brand/logo?v=0123456789abcdef",
-      productName: 'Acme "Signing" & Co',
+      termsUrl: "https://acme.com/terms",
     },
-    env,
-  );
-
-  assert.ok(
-    result.htmlBody.startsWith(
-      '<p style="margin:0 0 24px;"><img src="https://sign.acme.com/api/brand/logo?v=0123456789abcdef" alt="Acme &quot;Signing&quot; &amp; Co"',
-    ),
-  );
-  assert.ok(result.htmlBody.includes("<p>Hello</p>"));
-  assert.doesNotMatch(result.textBody, /logo/);
-});
-
-test("without the site's address there is nowhere to fetch a logo from", () => {
-  const result = withUserEmailLegalFooter(
-    body,
-    { ...neutral, logoUrl: "/api/brand/logo?v=0123456789abcdef" },
     {},
   );
 
-  assert.doesNotMatch(result.htmlBody, /<img/);
+  assert.doesNotMatch(result.htmlBody, /<img|signer-privacy/);
+  assert.match(result.htmlBody, /href="https:\/\/acme\.com\/terms"/);
 });

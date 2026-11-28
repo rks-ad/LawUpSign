@@ -4,7 +4,7 @@ import {
   resolveEmailAddresses,
   type EmailService,
 } from "./services/email.ts";
-import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
+import { renderEnterpriseEmail } from "./services/email-legal-footer.ts";
 import { getBranding, getSettings, markEmailReady } from "./settings.ts";
 import { type EnvSource } from "./utils/env.ts";
 import { escapeHtml } from "./utils/html.ts";
@@ -42,8 +42,8 @@ export async function sendTestEmail({
       `<p>Hi ${escapeHtml(name)},</p>`,
       `<p>This is a test message from ${escapeHtml(productName)}. If you are reading it, email is working.</p>`,
     ].join("");
-    const content = withUserEmailLegalFooter(
-      { htmlBody, textBody },
+    const content = renderEnterpriseEmail(
+      { headline: "Test email", htmlBody, textBody },
       branding,
       env,
     );
