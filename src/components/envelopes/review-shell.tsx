@@ -101,6 +101,7 @@ export function ReviewShell({
   const [notificationEvents, setNotificationEvents] = useState<
     NotificationEvent[] | undefined
   >();
+  const [showSigningDetails, setShowSigningDetails] = useState(false);
   const [deadlineDays, setDeadlineDays] = useState<number>(
     DEFAULT_ENVELOPE_DEADLINE_DAYS,
   );
@@ -158,6 +159,10 @@ export function ReviewShell({
           expiresInDays: deadlineDays,
           permittedUseConfirmed: true,
           notificationEvents,
+          showSigningDetails:
+            showSigningDetails &&
+            signatureLevel === "simple" &&
+            !record?.part11Mode,
           reminderIntervalDays: reminderDays,
           ...(record?.signingProvider ? { signatureLevel } : {}),
         }),
@@ -488,6 +493,25 @@ export function ReviewShell({
                   </div>
                 ) : null}
               </div>
+            ) : null}
+
+            {signatureLevel === "simple" && !record.part11Mode ? (
+              <label className="well mt-4 flex items-start gap-3 p-4 text-sm">
+                <Checkbox
+                  checked={showSigningDetails}
+                  disabled={sendPhase === "sending" || Boolean(notice)}
+                  onCheckedChange={(value) =>
+                    setShowSigningDetails(value === true)
+                  }
+                />
+                <span>
+                  <strong>Show signing details on the PDF</strong>
+                  <span className="mt-1 block text-(--secondary)">
+                    Adds the signer’s name and time in IST inside signature
+                    fields with enough room.
+                  </span>
+                </span>
+              </label>
             ) : null}
 
             {record.signingProvider ? (

@@ -167,6 +167,7 @@ type CreateDraftEnvelopeInput = {
 
 type SendDraftEnvelopeInput = {
   notificationEvents?: readonly NotificationEvent[];
+  showSigningDetails?: boolean;
   /** The API key that sent it, recorded in the audit trail. */
   apiKeyId?: string | null;
   /**
@@ -393,6 +394,7 @@ export type ReviewSignerSummary = {
 };
 
 export type ReviewEnvelopeData = {
+  part11Mode?: boolean;
   canSend: boolean;
   /**
    * The install's signing provider, when the sender may choose signatures
@@ -2658,6 +2660,7 @@ export async function getReviewEnvelopeDataForUser(
 
   return {
     canSend: !isEmpty && !disabledReason,
+    part11Mode,
     // Approvers approve on SignuDoc's own page, so a signing provider is
     // not offered alongside them (see sendDraftEnvelope).
     signingProvider:
@@ -3260,6 +3263,11 @@ export async function sendDraftEnvelope(
             permittedUseVersion: PERMITTED_USE_VERSION,
             ...(input.notificationEvents !== undefined
               ? { notificationEvents: input.notificationEvents }
+              : {}),
+            ...(input.showSigningDetails &&
+            signatureLevel === "simple" &&
+            !part11
+              ? { showSigningDetails: true }
               : {}),
             ...(part11 ? { part11: true } : {}),
             ...(signingProvider

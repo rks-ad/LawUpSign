@@ -15,7 +15,10 @@ import { createDraftEnvelope, sendDraftEnvelope } from "./envelopes.ts";
 import type { AuditEventRecord, EnvelopeRecord } from "./schemas/envelope.ts";
 import type { SignerRecord } from "./schemas/signer.ts";
 import { listAuditEventsForEnvelope } from "./services/audit.ts";
-import { renderEnvelopeCertificatePdf } from "./services/pdf-finalize.ts";
+import {
+  certificateEventLabels,
+  renderEnvelopeCertificatePdf,
+} from "./services/pdf-finalize.ts";
 import { createStorageService } from "./services/storage.ts";
 
 // Regression tests for issue #213: creating and sending an envelope in the
@@ -504,11 +507,17 @@ function certificateEventEntries(
 ): Array<{ event: string; timestamp: string }> {
   const section = text.slice(text.indexOf("Audit events"));
 
-  return [
-    ...section.matchAll(
-      /(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} IST) \| (\w+) \|/g,
-    ),
-  ].map((match) => ({ event: match[2]!, timestamp: match[1]! }));
+  const labels = new Map(
+    Object.entries(certificateEventLabels).map(([key, value]) => [value, key]),
+  );
+  const pattern = new RegExp(
+    `(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} IST) (${[...labels.keys()].join("|")})(?= )`,
+    "g",
+  );
+  return [...section.matchAll(pattern)].map((match) => ({
+    event: labels.get(match[2]!)!,
+    timestamp: match[1]!,
+  }));
 }
 
 before(async () => {

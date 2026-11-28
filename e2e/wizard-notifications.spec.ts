@@ -133,6 +133,9 @@ test("the notification bell updates live and respects inbox and workspace settin
       })
       .check();
     await page.getByRole("checkbox", { name: "Document opened" }).uncheck();
+    await page
+      .getByRole("checkbox", { name: /Show signing details on the PDF/ })
+      .check();
     await page.getByRole("button", { name: "Send envelope" }).click();
     const confirmation = page.getByRole("dialog", {
       name: "Send this envelope?",
@@ -145,6 +148,11 @@ test("the notification bell updates live and respects inbox and workspace settin
       [page.url().split("/").at(-1)],
     );
     expect(sent.rows[0].notification_events).toEqual([]);
+    const audit = await database.query(
+      "SELECT metadata FROM audit_events WHERE envelope_id = $1 AND event = 'sent'",
+      [page.url().split("/").at(-1)],
+    );
+    expect(audit.rows[0].metadata.showSigningDetails).toBe(true);
     const invitation = await waitForEmail({
       template: "signing_invitation",
       to: signerEmail,

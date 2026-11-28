@@ -25,6 +25,7 @@ type EnvelopeSendRouteContext = {
 type SendEnvelopeRequest = {
   expiresInDays?: unknown;
   notificationEvents?: unknown;
+  showSigningDetails?: unknown;
   reminderIntervalDays?: unknown;
   signatureLevel?: unknown;
   permittedUseConfirmed?: boolean;
@@ -75,6 +76,7 @@ export async function POST(
     expiresInDays: body.expiresInDays ?? undefined,
     reminderIntervalDays: body.reminderIntervalDays ?? undefined,
     signatureLevel: body.signatureLevel ?? undefined,
+    showSigningDetails: body.showSigningDetails,
   });
 
   if (!options.success) {
@@ -106,6 +108,7 @@ export async function POST(
         notificationEvents: notificationEvents.data,
         reminderIntervalDays: options.data.reminderIntervalDays,
         signatureLevel: options.data.signatureLevel,
+        showSigningDetails: options.data.showSigningDetails,
         ipAddress,
         senderEmail: session.user.email,
         senderName:

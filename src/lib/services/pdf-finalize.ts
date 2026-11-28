@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 import { PDFDocument, type PDFImage, type PDFPage, rgb } from "pdf-lib";
 
@@ -1712,6 +1714,44 @@ function drawSignatureManifestation(
   });
 }
 
+export const certificateEventLabels: Record<AuditEventRecord["event"], string> =
+  {
+    created: "Envelope created",
+    sent: "Envelope sent",
+    viewed: "Signing link opened",
+    document_viewed: "Document opened",
+    email_failed: "Email delivery failed",
+    consented: "Consent accepted",
+    verified: "Verification passed",
+    verification_failed: "Verification failed",
+    signed: "Signed",
+    declined: "Declined",
+    reminded_manual: "Reminder sent",
+    email_sent: "Email recorded",
+    completed: "Completed",
+    voided: "Voided",
+    deadline_changed: "Deadline changed",
+    expired: "Expired",
+    reminded_auto: "Automatic reminder",
+    reauthentication_failed: "Reauthentication failed",
+    copied: "Envelope copied",
+    signer_corrected: "Signer corrected",
+    approved: "Approved",
+    rejected: "Rejected",
+  };
+
+const certificateTableWidths = [0.225, 0.215, 0.215, 0.345] as const;
+const certificateTableHeadings = [
+  "Time (IST)",
+  "Event",
+  "Actor",
+  "Details",
+] as const;
+
+type AuditLine =
+  | (WrappedLine & { gapAfter?: number; gapBefore?: number; cells?: never })
+  | { cells: readonly string[]; header?: boolean };
+
 function buildAuditLines(input: {
   auditEvents: AuditEventRecord[];
   auditFingerprint?: string | null;
@@ -1730,8 +1770,7 @@ function buildAuditLines(input: {
   const titleFontSize = 18;
   const sectionFontSize = 11;
   const bodyFontSize = 9.25;
-  const lines: Array<WrappedLine & { gapAfter?: number; gapBefore?: number }> =
-    [];
+  const lines: AuditLine[] = [];
 
   const pushParagraph = (
     text: string,
@@ -1787,27 +1826,6 @@ function buildAuditLines(input: {
     input.fonts.regular,
     bodyFontSize,
   );
-  pushParagraph(
-    `Source document hash: ${input.envelope.sourcePdfHash}`,
-    input.fonts.regular,
-    bodyFontSize,
-  );
-  if (input.signedPdfSha256) {
-    pushParagraph(
-      `Signed document SHA-256: ${input.signedPdfSha256}`,
-      input.fonts.regular,
-      bodyFontSize,
-    );
-  }
-
-  if (input.auditFingerprint) {
-    pushParagraph(
-      `Audit trail fingerprint (SHA-256): ${input.auditFingerprint}`,
-      input.fonts.regular,
-      bodyFontSize,
-    );
-  }
-
   pushParagraph(
     `Status: ${getEnvelopeStatusLabel(input.envelope.status)}`,
     input.fonts.regular,
@@ -1929,20 +1947,75 @@ function buildAuditLines(input: {
     gapBefore: 10,
   });
 
+  lines.push({ cells: certificateTableHeadings, header: true });
   for (const event of auditEvents) {
-    const actorLabel = describeAuditActor(event);
-    const eventLabel =
-      event.event === "signer_corrected" ? "Signer corrected" : event.event;
+    lines.push({
+      cells: [
+        formatAuditTimestamp(event.createdAt),
+        certificateEventLabels[event.event],
+        describeAuditActor(event),
+        describeEventEvidence(event).join(" | "),
+      ],
+    });
+  }
 
+  const disclosures = new Map<string, string>();
+  for (const event of auditEvents) {
+    if (event.event !== "consented") continue;
+    const { disclosureVersion, disclosureText, statement } =
+      event.metadata ?? {};
+    const consent = [statement, disclosureText]
+      .filter(
+        (value): value is string =>
+          typeof value === "string" && value.length > 0,
+      )
+      .join("\n");
+    if (consent)
+      disclosures.set(
+        typeof disclosureVersion === "string" ? disclosureVersion : "",
+        consent,
+      );
+  }
+  if (disclosures.size) {
+    pushParagraph("Accepted consent terms", input.fonts.bold, sectionFontSize, {
+      gapBefore: 10,
+      gapAfter: 4,
+    });
+    for (const [version, consent] of disclosures) {
+      pushParagraph(
+        version ? `Disclosure ${version}` : "Consent statement",
+        input.fonts.bold,
+        bodyFontSize,
+      );
+      pushParagraph(consent, input.fonts.regular, bodyFontSize, {
+        gapAfter: 5,
+      });
+    }
+  }
+
+  pushParagraph("Verification", input.fonts.bold, sectionFontSize, {
+    gapBefore: 10,
+    gapAfter: 4,
+  });
+  pushParagraph(
+    `Source document hash: ${input.envelope.sourcePdfHash}`,
+    input.fonts.regular,
+    bodyFontSize,
+  );
+  if (input.signedPdfSha256) {
     pushParagraph(
-      `${formatAuditTimestamp(event.createdAt)} | ${eventLabel} | ${actorLabel}`,
+      `Signed document SHA-256: ${input.signedPdfSha256}`,
       input.fonts.regular,
       bodyFontSize,
     );
+  }
 
-    for (const detail of describeEventEvidence(event)) {
-      pushParagraph(`   ${detail}`, input.fonts.regular, bodyFontSize);
-    }
+  if (input.auditFingerprint) {
+    pushParagraph(
+      `Audit trail fingerprint (SHA-256): ${input.auditFingerprint}`,
+      input.fonts.regular,
+      bodyFontSize,
+    );
   }
 
   pushParagraph("How to check this record", input.fonts.bold, sectionFontSize, {
@@ -2185,7 +2258,14 @@ function describeSignerEvidence(
   const methods = readStringArray(signed?.metadata?.signatureMethods);
 
   if (methods.length > 0) {
-    details.push(`Signature adopted by: ${methods.join(", ")}`);
+    const methodLabels: Record<string, string> = {
+      drawn: "Drawn signature",
+      typed: "Typed signature",
+      uploaded: "Uploaded signature image",
+    };
+    details.push(
+      `Signature method: ${methods.map((method) => methodLabels[method] ?? method).join(", ")}`,
+    );
   }
 
   details.push(...describeProviderSignatureEvidence(signed, redacted));
@@ -2303,7 +2383,7 @@ function getSignerCertificateActionLabel(
   }
 }
 
-function appendAuditTrailPages(input: {
+async function appendAuditTrailPages(input: {
   auditEvents: AuditEventRecord[];
   auditFingerprint?: string | null;
   completedAt: number;
@@ -2321,12 +2401,15 @@ function appendAuditTrailPages(input: {
   const templatePage = input.pdfDocument.getPageCount()
     ? input.pdfDocument.getPage(0)
     : null;
-  const pageSize = templatePage
-    ? {
-        height: templatePage.getHeight(),
-        width: templatePage.getWidth(),
-      }
-    : DEFAULT_AUDIT_PAGE_SIZE;
+  const pageSize =
+    templatePage &&
+    templatePage.getWidth() >= 500 &&
+    templatePage.getHeight() >= 400
+      ? {
+          height: templatePage.getHeight(),
+          width: templatePage.getWidth(),
+        }
+      : DEFAULT_AUDIT_PAGE_SIZE;
   const margin = 48;
   const maxWidth = pageSize.width - margin * 2;
   const lineHeightMultiplier = 1.24;
@@ -2343,18 +2426,104 @@ function appendAuditTrailPages(input: {
     signers: input.signers,
   });
 
-  let page = input.pdfDocument.addPage([pageSize.width, pageSize.height]);
-  let cursorY = pageSize.height - margin;
+  const logo = await input.pdfDocument.embedPng(
+    await readFile(path.join(process.cwd(), "public", "lawup-esign-mark.png")),
+  );
+  function addAuditPage() {
+    const page = input.pdfDocument.addPage([pageSize.width, pageSize.height]);
+    page.drawImage(logo, {
+      x: margin,
+      y: pageSize.height - margin - 26,
+      width: 26,
+      height: 26,
+    });
+    page.drawLine({
+      start: { x: margin + 34, y: pageSize.height - margin - 13 },
+      end: { x: pageSize.width - margin, y: pageSize.height - margin - 13 },
+      color: rgb(0.75, 0.59, 0.32),
+      thickness: 0.75,
+    });
+    return page;
+  }
+
+  let page = addAuditPage();
+  let cursorY = pageSize.height - margin - 36;
+  const columnWidths = certificateTableWidths.map((width) => width * maxWidth);
+
+  function nextPage() {
+    page = addAuditPage();
+    cursorY = pageSize.height - margin - 36;
+  }
+
+  function drawAuditRow(cells: readonly string[], header = false) {
+    const font = header ? input.fonts.bold : input.fonts.regular;
+    const size = 8.25;
+    const step = 10.5;
+    const wrapped = cells.map((value, i) =>
+      wrapText(font, size, columnWidths[i]! - 10, value).map(
+        (line) => line.text,
+      ),
+    );
+    const rows = Math.max(...wrapped.map((column) => column.length), 1);
+    const rowHeight = rows * step + 8;
+    const roomOnFreshPage = pageSize.height - margin * 2 - 36 - 19;
+    if (
+      !header &&
+      cursorY - rowHeight < margin &&
+      rowHeight <= roomOnFreshPage
+    ) {
+      nextPage();
+      drawAuditRow(certificateTableHeadings, true);
+    }
+
+    for (let index = 0; index < rows; index++) {
+      const lineHeight = step + (index === 0 ? 8 : 0);
+      if (cursorY - lineHeight < margin) {
+        nextPage();
+        if (!header) drawAuditRow(certificateTableHeadings, true);
+      }
+      if (header) {
+        page.drawRectangle({
+          x: margin,
+          y: cursorY - lineHeight,
+          width: maxWidth,
+          height: lineHeight,
+          color: rgb(0.92, 0.94, 0.97),
+        });
+      }
+      let x = margin + 5;
+      for (let i = 0; i < columnWidths.length; i++) {
+        const value = wrapped[i]?.[index];
+        if (value) {
+          font.drawText(page, value, {
+            x,
+            y: cursorY - size - (index === 0 ? 4 : 0),
+            size,
+            color: rgb(0.08, 0.13, 0.23),
+          });
+        }
+        x += columnWidths[i]!;
+      }
+      cursorY -= lineHeight;
+    }
+    page.drawLine({
+      start: { x: margin, y: cursorY },
+      end: { x: pageSize.width - margin, y: cursorY },
+      color: rgb(0.88, 0.9, 0.93),
+      thickness: 0.5,
+    });
+  }
 
   for (const line of lines) {
+    if (line.cells) {
+      if (line.header && cursorY - 38 < margin) nextPage();
+      drawAuditRow(line.cells, line.header);
+      continue;
+    }
     cursorY -= line.gapBefore ?? 0;
 
     const lineHeight = line.size * lineHeightMultiplier;
-
-    if (cursorY - lineHeight < margin) {
-      page = input.pdfDocument.addPage([pageSize.width, pageSize.height]);
-      cursorY = pageSize.height - margin;
-    }
+    if (cursorY - lineHeight < margin) nextPage();
 
     line.font.drawText(page, line.text, {
       color: rgb(0.14, 0.14, 0.14),
@@ -2465,7 +2634,7 @@ export async function renderEnvelopeCertificatePdf(
     Math.floor(Date.now() / 1000),
   );
 
-  appendAuditTrailPages({
+  await appendAuditTrailPages({
     auditEvents: input.redactForRecipients
       ? input.auditEvents.map(redactAuditEventForRecipients)
       : input.auditEvents,
@@ -2544,6 +2713,22 @@ export async function renderFinalizedEnvelopePdf(
       }
     }
   }
+  const signingDetails = new Map<string, readonly string[]>();
+  const sent = input.auditEvents.findLast((event) => event.event === "sent");
+  if (
+    !input.envelope.part11 &&
+    (input.envelope.signatureLevel ?? "simple") === "simple" &&
+    sent?.metadata?.showSigningDetails === true
+  ) {
+    for (const signer of input.signers) {
+      if (signer.id && typeof signer.signedAt === "number") {
+        signingDetails.set(signer.id, [
+          `Signed by ${signer.name}`,
+          formatAuditTimestamp(signer.signedAt),
+        ]);
+      }
+    }
+  }
   // The signed document embeds glyphs for the stamped values only. The
   // certificate's wording is added when the audit trail is appended to it.
   const faces = await embedTextFaces(
@@ -2551,6 +2736,7 @@ export async function renderFinalizedEnvelopePdf(
     [
       stampedFields.map((field) => field.value),
       [...manifestations.values()],
+      [...signingDetails.values()].flat(),
       input.includeAuditTrail
         ? [
             input.envelope,
@@ -2601,8 +2787,26 @@ export async function renderFinalizedEnvelopePdf(
       geometry,
     );
 
+    const details =
+      field.type === "signature"
+        ? signingDetails.get(field.signerId)
+        : undefined;
+    const rect = normalizedRectToPdfRect(field, geometry);
+    const detailSize = 7;
+    const detailStep = 8;
+    const reserved = 20;
+    const canFitDetails =
+      details !== undefined &&
+      rect.heightPt >= 36 &&
+      details.every(
+        (line) =>
+          faces.regular.widthOfTextAtSize(line, detailSize) <= rect.widthPt - 8,
+      );
+
     await stampFieldValue(
-      field,
+      canFitDetails
+        ? { ...field, height: field.height * (1 - reserved / rect.heightPt) }
+        : field,
       page,
       { auditRegular: faces.regular, signature: faces.signature },
       imageCache,
@@ -2610,6 +2814,19 @@ export async function renderFinalizedEnvelopePdf(
       storageService,
       geometry,
     );
+
+    if (canFitDetails) {
+      await drawOnDisplayedPage(page, geometry, () => {
+        details.forEach((line, index) => {
+          faces.regular.drawText(page, line, {
+            x: rect.xPt + 4,
+            y: rect.yPt + 4 + (details.length - index - 1) * detailStep,
+            size: detailSize,
+            color: rgb(0.08, 0.13, 0.23),
+          });
+        });
+      });
+    }
 
     if (manifestations.size > 0) {
       let pageContext = pageManifestations.get(placedField.page);
@@ -2673,7 +2890,7 @@ export async function renderFinalizedEnvelopePdf(
   }
 
   if (input.includeAuditTrail) {
-    appendAuditTrailPages({
+    await appendAuditTrailPages({
       auditEvents: stripCompletedAuditEvents(input.auditEvents),
       completedAt: input.completedAt,
       copyRecipients: input.copyRecipients,

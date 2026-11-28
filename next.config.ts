@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/**": [
       "./src/assets/fonts/*.ttf",
+      "./public/lawup-esign-mark.png",
       "./node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm",
     ],
   },

@@ -70,6 +70,7 @@ const metadataSchema = z
   );
 
 export const apiSendOptionsSchema = z.object({
+  showSigningDetails: z.boolean().optional(),
   delivery: z.enum(["email", "embedded"]).optional(),
   notificationEvents: notificationEventList.optional(),
   expiresInDays: deadlineDaysSchema.optional(),
@@ -188,6 +189,7 @@ export async function sendEnvelopeForApi(
       expiresInDays: options.expiresInDays,
       ipAddress: actor.ipAddress,
       notificationEvents: options.notificationEvents,
+      showSigningDetails: options.showSigningDetails,
       reminderIntervalDays: options.reminderIntervalDays,
       senderEmail: actor.email,
       senderName: actor.name.trim() ? actor.name : actor.email,

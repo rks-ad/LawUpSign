@@ -7,6 +7,7 @@ import type { AuditEventRecord, EnvelopeRecord } from "../schemas/envelope.ts";
 import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import {
+  certificateEventLabels,
   computeAuditFingerprint,
   describeAuditActor,
   findTypedValueTooLongForField,
@@ -202,6 +203,44 @@ test("the signed PDF stamps values in any of the supported scripts", async () =>
   );
 });
 
+test("optional signing details stay within signature fields that have room", async () => {
+  const fixture = await makeFixture();
+  const sent: AuditEventRecord = {
+    actorType: "sender",
+    createdAt: fixture.envelope.sentAt!,
+    envelopeId: fixture.envelope.id,
+    event: "sent",
+    id: "send-details",
+    metadata: { showSigningDetails: true },
+  };
+  const render = async (showDetails: boolean) => {
+    const bytes = await renderFinalizedEnvelopePdf(
+      {
+        auditEvents: showDetails
+          ? [sent, ...fixture.auditEvents]
+          : fixture.auditEvents,
+        completedAt: fixture.envelope.completedAt!,
+        envelope: fixture.envelope,
+        fields: fixture.fields.map((field) =>
+          field.id === "field-2" ? { ...field, height: 0.024 } : field,
+        ),
+        pages: [],
+        signers: fixture.signers,
+        sourcePdfKey: fixture.envelope.sourcePdfKey,
+      },
+      { seal: saveUnsealed, storageService: fixture.storageService },
+    );
+    return (await extractText(bytes)).replace(/\s+/g, " ");
+  };
+
+  const optedIn = await render(true);
+  assert.ok(optedIn.includes(`Signed by ${SIGNER_NAME}`), optedIn);
+  assert.ok(optedIn.includes("2027-01-15 13:28:20 IST"), optedIn);
+  assert.ok(!optedIn.includes(`Signed by ${SECOND_SIGNER_NAME}`), optedIn);
+  const defaultPdf = await render(false);
+  assert.ok(!defaultPdf.includes("Signed by"), defaultPdf);
+});
+
 test("the certificate prints names, titles and browser strings as they are", async () => {
   const fixture = await makeFixture();
   const pdfBytes = await renderEnvelopeCertificatePdf(
@@ -217,7 +256,7 @@ test("the certificate prints names, titles and browser strings as they are", asy
   assert.ok(text.includes("LawUp eSign Certificate of Completion"));
   assert.ok(text.includes("Completed at: 2027-01-15 13:30:00 IST"));
   assert.ok(text.includes("Signed at 2027-01-15 13:28:20 IST"));
-  assert.ok(text.includes("2027-01-15 13:28:20 IST | signed |"));
+  assert.ok(text.includes("2027-01-15 13:28:20 IST Signed"));
   assert.ok(text.includes("Łódź"));
   assert.ok(text.includes("業務委託契約書"));
   assert.ok(text.includes(SIGNER_NAME));
@@ -232,6 +271,10 @@ test("the certificate prints names, titles and browser strings as they are", asy
 
   assert.ok(reloaded.getTitle()?.includes("業務委託契約書"));
   assert.equal(reloaded.getProducer(), "LawUp eSign");
+  assert.ok(
+    reloaded.getPage(0).node.Resources()?.toString().includes("/XObject"),
+  );
+  assert.ok(text.includes("Time (IST) Event Actor Details"));
 });
 
 test("the certificate names the people who were sent a copy", async () => {
@@ -634,11 +677,11 @@ test("a sent row names the sender, not the first signer (issue #52)", async () =
     const text = await render(redacted);
 
     assert.ok(!text.includes(`${SIGNER_NAME} <sam@sender.example>`), text);
-    assert.match(text, /sent \| sam@sender\.example/);
-    assert.match(text, /reminded_auto \| system/);
+    assert.match(text, /Envelope sent sam@sender\.example/);
+    assert.match(text, /Automatic reminder system/);
     assert.ok(
       text.includes(
-        `viewed | ${SIGNER_NAME} <${redacted ? "signer" : "lukasz@example.com"}>`,
+        `Signing link opened ${SIGNER_NAME} <${redacted ? "signer" : "lukasz@example.com"}>`,
       ),
       text,
     );
@@ -877,10 +920,15 @@ test("spaces inside an answer are kept as they were typed", async () => {
   );
 });
 
-// Audit rows print "time | event | actor". Returns the events in the order
-// the certificate lists them.
 function certificateEventOrder(text: string): string[] {
-  return [...text.matchAll(/IST \| ([a-z_]+) \|/g)].map((match) => match[1]);
+  const labels = new Map(
+    Object.entries(certificateEventLabels).map(([key, value]) => [value, key]),
+  );
+  const pattern = new RegExp(
+    `\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} IST (${[...labels.keys()].join("|")})(?= )`,
+    "g",
+  );
+  return [...text.matchAll(pattern)].map((match) => labels.get(match[1]!)!);
 }
 
 async function renderCertificateText(
@@ -1048,15 +1096,19 @@ test("a captured email is not described as accepted by a mail provider (issue #1
   ).replace(/\s+/g, " ");
 
   assert.ok(
-    text.includes(
-      "captured locally as capture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed, not sent",
-    ),
+    text
+      .replace(/\s+/g, "")
+      .includes(
+        "capturedlocallyascapture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed,notsent",
+      ),
     text,
   );
   assert.ok(
-    !text.includes(
-      "accepted by the mail provider as capture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
-    ),
+    !text
+      .replace(/\s+/g, "")
+      .includes(
+        "acceptedbythemailproviderascapture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+      ),
     text,
   );
   assert.ok(
