@@ -673,6 +673,10 @@ export async function restoreDatabase({
   try {
     await client.query("BEGIN");
 
+    // Replay stored notification history and delivery state without
+    // projecting historical audit inserts as new notifications.
+    await client.query("SET LOCAL lawup.restoring_backup = 'on'");
+
     for await (const entry of readDatabaseBackup(found.stream)) {
       if (entry.kind === "header") {
         const missing = entry.header.migrations.filter(

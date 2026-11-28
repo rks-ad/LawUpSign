@@ -81,6 +81,12 @@ export function replaceDbPoolForTests(pool: Pool): Pool | null {
 // Work to do once a transaction has committed, such as writing a log line
 // about a row it inserted: a line about a row that was rolled back would
 // describe something that never happened.
+const transactionPools = new WeakMap<object, Pool>();
+
+export function transactionPool(database: DbExecutor): Pool | undefined {
+  return transactionPools.get(database);
+}
+
 const commitCallbacks = new WeakMap<object, (() => void)[]>();
 
 /**
@@ -106,6 +112,7 @@ export async function withTransaction<T>(
   const pending: (() => void)[] = [];
 
   commitCallbacks.set(client, pending);
+  transactionPools.set(client, pool);
 
   try {
     await client.query("BEGIN");
@@ -127,6 +134,7 @@ export async function withTransaction<T>(
     await client.query("ROLLBACK");
     throw error;
   } finally {
+    transactionPools.delete(client);
     client.release();
   }
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Brand } from "@/components/layout/brand";
 import {
   primaryNavItems,
@@ -23,6 +24,7 @@ import { getInitials } from "@/lib/initials";
 
 type AppShellProps = {
   children: ReactNode;
+  notificationUserId?: string;
   /** Shown to the administrator until email can reach signers. */
   showEmailSetupNotice?: boolean;
   user: {
@@ -36,6 +38,7 @@ type ShellSection =
 
 export function AppShell({
   children,
+  notificationUserId,
   showEmailSetupNotice = false,
   user,
 }: AppShellProps) {
@@ -85,47 +88,52 @@ export function AppShell({
             </nav>
           </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                aria-label={`Account menu for ${user.name}`}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#ffd9c2] text-[0.8125rem] font-bold text-[#7a3412] transition hover:ring-4 hover:ring-[rgba(28,29,43,0.06)]"
-                type="button"
-              >
-                {initials}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuLabel className="px-3 py-2">
-                <p className="truncate text-sm font-bold text-(--fg)">
-                  {user.name}
-                </p>
-                <p className="mt-0.5 truncate text-xs font-normal text-(--tertiary)">
-                  {user.email}
-                </p>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/settings">Settings</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={isSigningOut}
-                onSelect={(
-                  event: ComponentProps<
-                    typeof DropdownMenuItem
-                  >["onSelect"] extends ((event: infer T) => void) | undefined
-                    ? T
-                    : never,
-                ) => {
-                  event.preventDefault();
-                  void handleSignOut();
-                }}
-                variant="destructive"
-              >
-                {isSigningOut ? "Signing out..." : "Sign out"}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex items-center gap-2">
+            {notificationUserId ? (
+              <NotificationBell key={notificationUserId} />
+            ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  aria-label={`Account menu for ${user.name}`}
+                  className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#ffd9c2] text-[0.8125rem] font-bold text-[#7a3412] transition hover:ring-4 hover:ring-[rgba(28,29,43,0.06)]"
+                  type="button"
+                >
+                  {initials}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuLabel className="px-3 py-2">
+                  <p className="truncate text-sm font-bold text-(--fg)">
+                    {user.name}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs font-normal text-(--tertiary)">
+                    {user.email}
+                  </p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/settings">Settings</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={isSigningOut}
+                  onSelect={(
+                    event: ComponentProps<
+                      typeof DropdownMenuItem
+                    >["onSelect"] extends ((event: infer T) => void) | undefined
+                      ? T
+                      : never,
+                  ) => {
+                    event.preventDefault();
+                    void handleSignOut();
+                  }}
+                  variant="destructive"
+                >
+                  {isSigningOut ? "Signing out..." : "Sign out"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
 
           <nav
             aria-label="Workspace"

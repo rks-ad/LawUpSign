@@ -868,6 +868,7 @@ async function recordViewedEventOnce(
   context: Pick<ResolvedSigningContext, "envelope" | "signer">,
   meta: SigningRequestMeta,
   database: DbPool,
+  event: "viewed" | "document_viewed" = "viewed",
 ): Promise<void> {
   await withTransaction(async (tx) => {
     // Two first openings at once must not both pass the check below and
@@ -883,14 +884,14 @@ async function recordViewedEventOnce(
         SELECT id
         FROM audit_events
         WHERE envelope_id = $1
-          AND event = 'viewed'
+          AND event = $4
           AND metadata->>'signerId' = $2
           -- A corrected signer keeps the row id, so the first view by the
           -- person now at that address is recorded too.
           AND lower(metadata->>'signerEmail') = lower($3)
         LIMIT 1
       `,
-      [context.envelope.id, context.signer.id, context.signer.email],
+      [context.envelope.id, context.signer.id, context.signer.email, event],
     );
 
     if (existing) {
@@ -902,7 +903,7 @@ async function recordViewedEventOnce(
         actorEmail: context.signer.email,
         actorType: "signer",
         envelopeId: context.envelope.id,
-        event: "viewed",
+        event,
         ipAddress: meta.ipAddress ?? null,
         metadata: {
           signerEmail: context.signer.email,
@@ -937,7 +938,7 @@ function formatLocalSigningDate(
   return new Intl.DateTimeFormat("en-US", {
     day: "numeric",
     month: "long",
-timeZone: "Asia/Kolkata",
+    timeZone: "Asia/Kolkata",
     year: "numeric",
   }).format(localDateTime);
 }
@@ -3872,15 +3873,27 @@ export async function getSigningDocumentForToken(
   {
     database = getDb(),
     verifiedMethods = [],
+    viewRequest,
   }: {
     database?: DbPool;
     verifiedMethods?: readonly SignerCheckMethod[];
+    viewRequest?: SigningRequestMeta;
   } = {},
 ) {
   const context = await resolveSigningContext(token, { database });
 
   await assertSignerChecksPassed(context, verifiedMethods, database);
   const storageService = createStorageService();
-
-  return storageService.getObject(context.envelope.sourcePdfKey);
+  const document = await storageService.getObject(
+    context.envelope.sourcePdfKey,
+  );
+  if (viewRequest) {
+    await recordViewedEventOnce(
+      context,
+      viewRequest,
+      database,
+      "document_viewed",
+    );
+  }
+  return document;
 }

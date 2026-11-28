@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { NotificationEventChoices } from "@/components/notifications/event-choices";
+import type { NotificationEvent } from "@/lib/notifications/events";
 import { DocumentThumbnail } from "@/components/shared/document-thumbnail";
 import { ShellButton } from "@/components/shared/form-shell";
 import { PageHeader } from "@/components/shared/page-header";
@@ -33,6 +35,7 @@ const defaultSendErrorMessage = "Failed to send. Please try again.";
 type ReviewShellProps = {
   envelopeId: string;
   initialState?: "error";
+  notificationChoices?: readonly NotificationEvent[];
   record?: ReviewEnvelopeData;
 };
 
@@ -92,8 +95,12 @@ function buildSuccessMessage(firstSignerName: string) {
 export function ReviewShell({
   envelopeId,
   initialState,
+  notificationChoices = [],
   record,
 }: ReviewShellProps) {
+  const [notificationEvents, setNotificationEvents] = useState<
+    NotificationEvent[] | undefined
+  >();
   const [deadlineDays, setDeadlineDays] = useState<number>(
     DEFAULT_ENVELOPE_DEADLINE_DAYS,
   );
@@ -150,6 +157,7 @@ export function ReviewShell({
         body: JSON.stringify({
           expiresInDays: deadlineDays,
           permittedUseConfirmed: true,
+          notificationEvents,
           reminderIntervalDays: reminderDays,
           ...(record?.signingProvider ? { signatureLevel } : {}),
         }),
@@ -453,6 +461,34 @@ export function ReviewShell({
                 later from the envelope.
               </p>
             </div>
+
+            {notificationChoices.length ? (
+              <div className="well mt-4 p-4">
+                <label className="flex items-center gap-3 text-sm font-semibold">
+                  <Checkbox
+                    checked={notificationEvents !== undefined}
+                    disabled={sendPhase === "sending" || Boolean(notice)}
+                    onCheckedChange={(checked) =>
+                      setNotificationEvents(
+                        checked ? [...notificationChoices] : undefined,
+                      )
+                    }
+                  />
+                  Choose notification events for this envelope
+                </label>
+                {notificationEvents !== undefined ? (
+                  <div className="mt-4">
+                    <NotificationEventChoices
+                      legend="Notify me about"
+                      events={notificationChoices}
+                      selected={notificationEvents}
+                      onChange={setNotificationEvents}
+                      disabled={sendPhase === "sending" || Boolean(notice)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {record.signingProvider ? (
               <div className="well mt-4 p-4">

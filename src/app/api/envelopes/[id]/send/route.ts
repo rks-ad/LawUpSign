@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { EnvelopeMutationError, sendDraftEnvelope } from "@/lib/envelopes";
+import { notificationEventList } from "@/lib/notifications/events";
 import { sendEnvelopeOptionsSchema } from "@/lib/schemas/envelope";
 import { logRouteError } from "@/lib/security/logging";
 import {
@@ -23,6 +24,7 @@ type EnvelopeSendRouteContext = {
 
 type SendEnvelopeRequest = {
   expiresInDays?: unknown;
+  notificationEvents?: unknown;
   reminderIntervalDays?: unknown;
   signatureLevel?: unknown;
   permittedUseConfirmed?: boolean;
@@ -85,12 +87,23 @@ export async function POST(
     );
   }
 
+  const notificationEvents = notificationEventList
+    .optional()
+    .safeParse(body.notificationEvents);
+  if (!notificationEvents.success) {
+    return NextResponse.json(
+      { error: "Choose valid notification events." },
+      { status: 400 },
+    );
+  }
+
   try {
     const result = await sendDraftEnvelope(
       session.user.id,
       id,
       {
         expiresInDays: options.data.expiresInDays,
+        notificationEvents: notificationEvents.data,
         reminderIntervalDays: options.data.reminderIntervalDays,
         signatureLevel: options.data.signatureLevel,
         ipAddress,

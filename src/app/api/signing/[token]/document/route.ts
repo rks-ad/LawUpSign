@@ -15,7 +15,11 @@ import {
   applyPublicLinkRateLimit,
   buildRateLimitKey,
 } from "@/lib/security/route-controls";
-import { getClientIpAddress } from "@/lib/security/request";
+import {
+  getClientIpAddress,
+  getRequestPathname,
+  getRequestUserAgent,
+} from "@/lib/security/request";
 
 type SigningDocumentRouteContext = {
   params: Promise<{
@@ -45,9 +49,16 @@ export async function GET(
   }
 
   try {
+    const download = new URL(request.url).searchParams.get("download") === "1";
     const documentObject = await getSigningDocumentForToken(token, {
       database: getDb(),
       verifiedMethods: verifiedMethodsForRequest(token, request),
+      viewRequest: download
+        ? undefined
+        : {
+            ipAddress: getClientIpAddress(request.headers),
+            userAgent: getRequestUserAgent(request.headers),
+          },
     });
     const responseBody = documentObject.body.slice().buffer as ArrayBuffer;
 
@@ -57,9 +68,7 @@ export async function GET(
         // ?download=1 saves the file instead of showing it, for the
         // signer's own copy before signing.
         "content-disposition": `${
-          new URL(request.url).searchParams.get("download") === "1"
-            ? "attachment"
-            : "inline"
+          download ? "attachment" : "inline"
         }; filename="document.pdf"`,
         "content-length": String(
           documentObject.contentLength ?? documentObject.body.length,
@@ -92,7 +101,7 @@ export async function GET(
       category: "signing_document_read_failure",
       ipAddress: getClientIpAddress(request.headers),
       message: "Unexpected failure while loading a signing document.",
-      path: request.url,
+      path: getRequestPathname(request).replace(token, "[token]"),
     });
 
     return NextResponse.json(

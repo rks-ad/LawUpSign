@@ -1,3 +1,5 @@
+import { NotificationPolicyPanel } from "@/components/notifications/policy-panel";
+import { readNotificationPolicy } from "@/lib/notifications/store";
 import { OrganizationSettings } from "@/components/settings/organization-settings";
 import { SettingsShell } from "@/components/settings/settings-shell";
 import { UpdatesPanel } from "@/components/settings/updates-panel";
@@ -48,6 +50,9 @@ export default async function SettingsPage() {
             resolveSettings(await readStoredSettings()),
           )}
         />
+      ) : null}
+      {isAdmin ? (
+        <NotificationPolicyPanel initial={await readNotificationPolicy()} />
       ) : null}
       {isAdmin ? <UpdatesPanel initialStatus={getUpdateStatus(null)} /> : null}
     </div>

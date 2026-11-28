@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
 
+import {
+  availableNotificationEvents,
+  type NotificationEvent,
+} from "./notifications/events.ts";
+import { readNotificationPolicy } from "./notifications/store.ts";
+
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
@@ -160,6 +166,7 @@ type CreateDraftEnvelopeInput = {
 };
 
 type SendDraftEnvelopeInput = {
+  notificationEvents?: readonly NotificationEvent[];
   /** The API key that sent it, recorded in the audit trail. */
   apiKeyId?: string | null;
   /**
@@ -604,6 +611,8 @@ const TIMELINE_TONE_MAP: Record<
   deadline_changed: "neutral",
   declined: "danger",
   email_sent: "neutral",
+  email_failed: "danger",
+  document_viewed: "neutral",
   expired: "danger",
   reauthentication_failed: "danger",
   reminded_auto: "neutral",
@@ -1860,6 +1869,10 @@ function buildTimelineDescription(event: AuditEventRecord): string {
     }
     case "viewed":
       return `Viewed by ${targetLabel}`;
+    case "document_viewed":
+      return `Document opened by ${targetLabel}`;
+    case "email_failed":
+      return "Email delivery failed";
     case "signed":
       return typeof event.metadata?.part11 === "object" &&
         event.metadata.part11 !== null &&
@@ -3207,6 +3220,25 @@ export async function sendDraftEnvelope(
         }
       }
 
+      if (input.notificationEvents !== undefined) {
+        const policy = await readNotificationPolicy(tx, true);
+        const available = availableNotificationEvents(policy);
+        if (
+          !policy.allowEnvelopeChoices ||
+          input.notificationEvents.some((event) => !available.includes(event))
+        ) {
+          throw new EnvelopeMutationError(
+            "The administrator changed the available notifications. Refresh this page and choose again.",
+            409,
+          );
+        }
+
+        await tx.query(
+          "UPDATE envelopes SET notification_events = $1 WHERE id = $2",
+          [input.notificationEvents, envelopeId],
+        );
+      }
+
       await recordAuditEvent(
         {
           actorEmail: input.senderEmail,
@@ -3226,6 +3258,9 @@ export async function sendDraftEnvelope(
             reminderIntervalDays: input.reminderIntervalDays ?? null,
             permittedUseConfirmed: true,
             permittedUseVersion: PERMITTED_USE_VERSION,
+            ...(input.notificationEvents !== undefined
+              ? { notificationEvents: input.notificationEvents }
+              : {}),
             ...(part11 ? { part11: true } : {}),
             ...(signingProvider
               ? {
@@ -3312,6 +3347,7 @@ export async function sendDraftEnvelope(
           UPDATE envelopes
           SET
             status = 'draft',
+            notification_events = NULL,
             sent_at = NULL,
             expires_at = NULL,
             reminder_interval_days = NULL,

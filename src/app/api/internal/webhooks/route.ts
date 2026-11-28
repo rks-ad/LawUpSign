@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { drainNotificationDeliveries } from "@/lib/notifications/delivery";
 import { identifyRetentionCaller } from "@/lib/retention-job";
 import { logRouteError } from "@/lib/security/logging";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
@@ -36,9 +37,11 @@ async function handle(request: Request) {
     }
 
     const summary = await drainWebhookDeliveries({ maxBatches: 8 });
+    const notifications =
+      caller === "authorized" ? await drainNotificationDeliveries() : undefined;
 
     return caller === "authorized"
-      ? NextResponse.json(summary)
+      ? NextResponse.json({ ...summary, notifications })
       : new NextResponse(null, { status: 204 });
   } catch (error) {
     logRouteError(error, {

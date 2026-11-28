@@ -1,3 +1,5 @@
+import { notificationEventList } from "../notifications/events.ts";
+
 import { z } from "zod";
 
 import { getDb, type DbExecutor, type DbPool } from "../db/connection.ts";
@@ -69,6 +71,7 @@ const metadataSchema = z
 
 export const apiSendOptionsSchema = z.object({
   delivery: z.enum(["email", "embedded"]).optional(),
+  notificationEvents: notificationEventList.optional(),
   expiresInDays: deadlineDaysSchema.optional(),
   permittedUseConfirmed: z.literal(true, {
     message:
@@ -184,6 +187,7 @@ export async function sendEnvelopeForApi(
       delivery: options.delivery,
       expiresInDays: options.expiresInDays,
       ipAddress: actor.ipAddress,
+      notificationEvents: options.notificationEvents,
       reminderIntervalDays: options.reminderIntervalDays,
       senderEmail: actor.email,
       senderName: actor.name.trim() ? actor.name : actor.email,

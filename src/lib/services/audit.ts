@@ -9,8 +9,10 @@ import {
   type DbExecutor,
   getDb,
   queryMany,
+  transactionPool,
   withTransaction,
 } from "../db/connection.ts";
+import { scheduleNotificationDeliveries } from "../notifications/delivery.ts";
 import { logAuditRecord } from "../security/logging.ts";
 import { canonicalJson } from "../utils/canonical-json.ts";
 import { enqueueWebhookDeliveries } from "../webhooks/outbox.ts";
@@ -259,7 +261,9 @@ async function insertChainedAuditEvent(
     ],
   );
 
+  const pool = transactionPool(database);
   afterCommit(database, () => {
+    if (pool) scheduleNotificationDeliveries(pool);
     logAuditRecord({ ...fields, rowHash, trail: "envelope" });
   });
 
