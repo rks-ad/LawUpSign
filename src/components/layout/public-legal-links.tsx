@@ -64,12 +64,19 @@ export function PublicLegalFooter({
             },
       ];
 
-  // Which documents may be signed here: on every install.
-  links.push({
-    external: false,
-    href: PERMITTED_USE_PATH,
-    label: labelVariant === "long" ? "What this is for" : "E-signatures",
-  });
+  // Signing guidance and document verification are available on every install.
+  links.push(
+    {
+      external: false,
+      href: PERMITTED_USE_PATH,
+      label: labelVariant === "long" ? "What this is for" : "E-signatures",
+    },
+    {
+      external: false,
+      href: "/verify",
+      label: "Verify a document",
+    },
+  );
 
   return (
     <footer className={cn("relative z-10", className)}>
