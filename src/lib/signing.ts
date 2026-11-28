@@ -937,7 +937,7 @@ function formatLocalSigningDate(
   return new Intl.DateTimeFormat("en-US", {
     day: "numeric",
     month: "long",
-    timeZone: "UTC",
+timeZone: "Asia/Kolkata",
     year: "numeric",
   }).format(localDateTime);
 }

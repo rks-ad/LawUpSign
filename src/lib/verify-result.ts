@@ -40,7 +40,7 @@ export type VerifyVerdict = {
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   dateStyle: "long",
   timeStyle: "short",
-  timeZone: "UTC",
+timeZone: "Asia/Kolkata",
 });
 
 const STATUS_WORDS: Record<VerifyEnvelopeStatus, string> = {

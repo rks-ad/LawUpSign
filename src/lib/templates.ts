@@ -142,7 +142,7 @@ const TEMPLATE_COLUMNS = `
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   month: "short",
-  timeZone: "UTC",
+  timeZone: "Asia/Kolkata",
   year: "numeric",
 });
 

@@ -98,7 +98,7 @@ const deadlineFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
   month: "long",
-  timeZone: "UTC",
+timeZone: "Asia/Kolkata",
   year: "numeric",
 });
 

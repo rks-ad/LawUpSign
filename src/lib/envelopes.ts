@@ -620,14 +620,14 @@ const TIMELINE_TONE_MAP: Record<
 const shortDateFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   month: "short",
-  timeZone: "UTC",
+timeZone: "Asia/Kolkata",
   year: "numeric",
 });
 
 const longDateFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   month: "long",
-  timeZone: "UTC",
+timeZone: "Asia/Kolkata",
   year: "numeric",
 });
 
@@ -636,7 +636,7 @@ const timelineDateFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
   month: "short",
-  timeZone: "UTC",
+  timeZone: "Asia/Kolkata",
 });
 
 export async function createDraftEnvelope(

@@ -15,7 +15,7 @@ import { getEnvelopeDetailDataForUser } from "@/lib/envelopes";
 const deletionDateFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   month: "long",
-  timeZone: "UTC",
+  timeZone: "Asia/Kolkata",
   year: "numeric",
 });
 
