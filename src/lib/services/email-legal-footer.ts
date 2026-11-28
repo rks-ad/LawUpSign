@@ -1,4 +1,4 @@
-import { SIGNUDOC_NAME, type Branding } from "../branding.ts";
+import { type Branding } from "../branding.ts";
 import { getEnv, type EnvSource } from "../utils/env.ts";
 import { escapeHtml } from "../utils/html.ts";
 import { requireConfigValue } from "./service-config.ts";
@@ -86,20 +86,13 @@ export function withUserEmailLegalFooter(
   }
 
   if (!branding.hosted) {
-    if (branding.supportAddress) {
-      textLines.push("", `Questions? Contact ${branding.supportAddress}.`);
-      htmlLines.push(
-        `Questions? Contact <a href="mailto:${escapeHtml(branding.supportAddress)}">${escapeHtml(branding.supportAddress)}</a>.`,
-      );
-    }
-
-    const sentBy = branding.organizationName
-      ? `Sent by ${branding.organizationName} using ${SIGNUDOC_NAME}.`
-      : `Sent using ${SIGNUDOC_NAME}.`;
-
-    textLines.push("", sentBy);
-    htmlLines.push(escapeHtml(sentBy));
+  if (branding.supportAddress) {
+    textLines.push("", `Questions? Contact ${branding.supportAddress}.`);
+    htmlLines.push(
+      `Questions? Contact <a href="mailto:${escapeHtml(branding.supportAddress)}">${escapeHtml(branding.supportAddress)}</a>.`,
+    );
   }
+}
 
   if (htmlLines.length === 0) {
     return logoHeader
