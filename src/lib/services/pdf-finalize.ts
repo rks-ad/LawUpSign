@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { PDFDocument, type PDFImage, type PDFPage, rgb } from "pdf-lib";
 
+import { formatAuditTimestamp } from "../audit-time.ts";
 import {
   auditEventRecordSchema,
   type AuditEventRecord,
@@ -195,22 +196,6 @@ type WrappedLine = {
   size: number;
   text: string;
 };
-
-// sv-SE gives the certificate a consistent YYYY-MM-DD HH:mm:ss display.
-const certificateTimestampFormatter = new Intl.DateTimeFormat("sv-SE", {
-  dateStyle: "short",
-  timeStyle: "medium",
-  hourCycle: "h23",
-  timeZone: "Asia/Kolkata",
-});
-
-function formatAuditTimestamp(timestamp: number | null | undefined): string {
-  if (typeof timestamp !== "number") {
-    return "—";
-  }
-
-  return `${certificateTimestampFormatter.format(timestamp * 1000)} IST`;
-}
 
 function chunkLongWord(
   font: TextFace,
